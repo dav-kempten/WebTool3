@@ -95,8 +95,11 @@
             <p-checkbox formControlName="ladiesOnly" [binary]="true" inputId="ladiesOnlyCheckbox" />
             <label for="ladiesOnlyCheckbox">Touren von Frauen für Frauen</label>
           </div>
-          <div class="avk-checkbox-item">
-            <p-checkbox formControlName="youthOnTour" [binary]="true" inputId="youthOnTourCheckbox" />
+          <div
+            class="avk-checkbox-item"
+            [pTooltip]="youthByCategory() ? 'Touren mit Jugendkategorie sind immer Jugend on Tour' : ''"
+          >
+            <p-checkbox formControlName="youthOnTour" [binary]="true" inputId="youthOnTourCheckbox" [readonly]="youthByCategory()" />
             <label for="youthOnTourCheckbox">Jugend on Tour</label>
           </div>
           <div

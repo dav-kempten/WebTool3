@@ -71,7 +71,7 @@ import {
 import { describeSaveErrorPath } from '../../../shared/util/save-error';
 import { EQUIPMENT_LIST_URL } from '../../../shared/util/links';
 import { lockStartTimeOrApproximate, syncStartTimeLock } from '../../../shared/util/event-time';
-import { States } from '../../../models/value';
+import { States, isYouthCategory } from '../../../models/value';
 
 type EventKind = 'tour' | 'deadline' | 'preliminary';
 
@@ -130,6 +130,11 @@ export class TourDetail {
   readonly category = computed(() =>
     this.values.categoryById().get(this.tour()?.categoryId ?? -1),
   );
+  /**
+   * Eine Jugendkategorie (Haupt- oder Zusatzkategorie) macht die Tour zu
+   * "Jugend on Tour" — das Häkchen steht dann fest, wie im Backend.
+   */
+  readonly youthByCategory = signal(false);
 
   /** Field labels from the most recent failed save, for an inline hint next to the auto-save status. */
   readonly saveErrorSummary = computed(() =>
@@ -409,6 +414,21 @@ export class TourDetail {
 
     this.needsExtraCategories.set((tour.categoryIds?.length ?? 0) > 0);
     this.savedStateId.set(tour.stateId);
+
+    const isYouth = (id: number | null | undefined) =>
+      isYouthCategory(this.values.categoryById().get(id ?? -1));
+    const syncYouth = () => {
+      const { categoryId, categoryIds, youthOnTour } = group.getRawValue();
+      const forced = isYouth(categoryId) || (categoryIds ?? []).some(isYouth);
+      this.youthByCategory.set(forced);
+      if (forced && !youthOnTour) {
+        group.controls.youthOnTour.setValue(true);
+      }
+    };
+    syncYouth();
+    group.controls.categoryIds.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => syncYouth());
 
     guardReadyState(group.get('stateId')!, {
       current: () => this.tour()?.stateId,

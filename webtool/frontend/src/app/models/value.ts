@@ -190,3 +190,12 @@ export function sessionSection(collectiveId: number | null | undefined, collecti
   const collective = collectives.find((c) => c.id === collectiveId);
   return isEventsCollective(collective) ? '/events' : '/sessions';
 }
+
+/**
+ * Jugendtour (Sommer/Winter), Jugend-Erlebnisfreizeit …: am Namen erkannt, wie
+ * im Backend (`is_youth_category`, serializers/frontend/tours.py). Als Haupt-
+ * oder Zusatzkategorie macht sie eine Tour zu "Jugend on Tour".
+ */
+export function isYouthCategory(category: Pick<Category, 'name'> | undefined | null): boolean {
+  return category?.name.includes('Jugend') ?? false;
+}

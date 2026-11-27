@@ -40,10 +40,11 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
     )
     KIND_LABELS = {INSTRUCTION: 'Kurse', TOUR: 'Touren', YOUTH: 'Jugend on Tour'}
 
-    # Welche Arten eine Anzeige führt: das Dashboard Kurse und Touren, der
+    # Welche Arten eine Anzeige führt: das Dashboard alle -- "Jugend on Tour"
+    # zählt dort zusätzlich, die Touren bleiben auch unter Touren --, der
     # Abschnitt Jugend vorerst nur "Jugend on Tour".
     SCOPES = {
-        'all': (INSTRUCTION, TOUR),
+        'all': (INSTRUCTION, TOUR, YOUTH),
         'youth': (YOUTH,),
     }
 
@@ -266,8 +267,8 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
         """Bedarf und Ist-Stand der Saison, nach Jahreszeit und Art gegliedert.
 
         Die Antwort führt je Abschnitt (Winter, Sommer, ganzjährig) eine Gruppe
-        je Art des Bereichs `scope` (siehe `SCOPES`): fürs Dashboard Kurse und
-        Touren, für die Jugend "Jugend on Tour". `entries` führt jede Art mit hinterlegtem
+        je Art des Bereichs `scope` (siehe `SCOPES`): fürs Dashboard Kurse, Touren
+        und "Jugend on Tour", für die Jugend nur Letzteres. `entries` führt jede Art mit hinterlegtem
         Bedarf, `unplanned` jede Art ohne Vorgabe, in der trotzdem etwas
         eingestellt ist -- so fällt auf, was neben der Planung läuft, ohne die
         Summen zu verfälschen. Der Bedarfsstand rechnet allein über `entries`.

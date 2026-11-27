@@ -11,6 +11,16 @@ from server.serializers.frontend.core import EventSerializer, InternalFieldsMixi
 MAX_EXTRA_CATEGORIES = 3
 
 
+def is_youth_category(category):
+    """Jugendtour (Sommer/Winter), Jugend-Erlebnisfreizeit … -- am Namen erkannt."""
+    return category is not None and 'Jugend' in getattr(category, 'name', '')
+
+
+def youth_by_category(category, categories):
+    """Ob Haupt- oder eine Zusatzkategorie die Tour als "Jugend on Tour" ausweist."""
+    return is_youth_category(category) or any(is_youth_category(c) for c in categories or ())
+
+
 class TourListSerializer(serializers.ModelSerializer):
 
     id = serializers.PrimaryKeyRelatedField(source='pk', read_only=True)  # ? #
@@ -218,13 +228,12 @@ class TourSerializer(InternalFieldsMixin, serializers.ModelSerializer):
             equipments = validated_data.pop('equipments')
             state = validated_data.pop('state', get_default_state())
             category = validated_data.pop('category')
-            # Set Youth-On-Tour if tour is especially for youth
-            if hasattr(category, 'name') and 'Jugend' in category.name:
-                youth_on_tour = True
-                validated_data.pop('youth_on_tour')
-            else:
-                youth_on_tour = validated_data.pop('youth_on_tour')
             categories = validated_data.pop('categories')
+            # Eine Jugendkategorie, ob Haupt- oder Zusatzkategorie, macht die
+            # Tour zu "Jugend on Tour".
+            youth_on_tour = validated_data.pop('youth_on_tour')
+            if youth_by_category(category, categories):
+                youth_on_tour = True
 
             if not 'start_date' in tour_data:
                 raise serializers.ValidationError("Tour 'start_date' have to be defined")
@@ -307,6 +316,8 @@ class TourSerializer(InternalFieldsMixin, serializers.ModelSerializer):
         categories = validated_data.get('categories')
         if categories is not None:
             instance.categories.set(categories)
+        if youth_by_category(instance.tour.reference.category, instance.categories.all()):
+            instance.youth_on_tour = True
         qualifications = validated_data.get('qualifications')
         if qualifications is not None:
             instance.qualifications.set(qualifications)

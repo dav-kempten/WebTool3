@@ -105,6 +105,39 @@ def youth_tour(api):
     return tour
 
 
+@pytest.fixture
+def youth_category(seeded):
+    category = Category.objects.create(code='JOT', name='Jugendtour (Sommer)', order=10, tour=True, summer=True)
+    category.seasons.add(seeded)
+    return category
+
+
+def put_tour(api, tour, **changes):
+    body = api.get(f'/api/frontend/tours/{tour.pk}/').json()
+    body.update(changes)
+    response = api.put(f'/api/frontend/tours/{tour.pk}/', body, format='json')
+    assert response.status_code == 200, response.content
+    tour.refresh_from_db()
+    return tour
+
+
+def test_a_youth_extra_category_makes_youth_on_tour(api, seeded, youth_category):
+    tour = post_tour(api, day(THIS, '03-01'), day(THIS, '02-20'))
+    assert tour.youth_on_tour is False
+    assert put_tour(api, tour, categoryIds=[youth_category.pk]).youth_on_tour is True
+
+
+def test_with_a_youth_category_the_mark_stays(api, seeded, youth_category):
+    tour = post_tour(api, day(THIS, '03-01'), day(THIS, '02-20'))
+    put_tour(api, tour, categoryIds=[youth_category.pk])
+    assert put_tour(api, tour, youthOnTour=False).youth_on_tour is True
+
+
+def test_without_a_youth_category_the_mark_can_be_removed(api, seeded):
+    tour = youth_tour(api)
+    assert put_tour(api, tour, youthOnTour=False).youth_on_tour is False
+
+
 def test_only_youth_on_tour_counts(api, seeded, skitour):
     Requirement.objects.create(season=seeded, category=skitour, kind=Requirement.YOUTH, minimum=2)
     youth_tour(api)
@@ -117,13 +150,25 @@ def test_only_youth_on_tour_counts(api, seeded, skitour):
     assert (row['code'], row['minimum'], row['actual']) == ('SKT', 2, 1)
 
 
-def test_the_dashboard_leaves_the_youth_targets_out(api, seeded, skitour):
+def test_the_dashboard_shows_youth_on_tour_besides_the_tours(api, seeded, skitour):
+    """Eine Jugendtour zählt im Dashboard bei "Jugend on Tour" und bei den Touren."""
     Requirement.objects.create(season=seeded, category=skitour, kind=Requirement.YOUTH, minimum=2)
+    Requirement.objects.create(season=seeded, category=skitour, kind=Requirement.TOUR, minimum=5)
     youth_tour(api)
 
     data = Requirement.overview(seeded)
+    groups = {g['kind']: g for s in data['sections'] for g in s['groups']}
+    assert list(groups) == ['tour', 'youth']
+    assert (groups['youth']['actual'], groups['tour']['actual']) == (1, 1)
+
+
+def test_the_youth_section_shows_only_youth_on_tour(api, seeded, skitour):
+    Requirement.objects.create(season=seeded, category=skitour, kind=Requirement.TOUR, minimum=5)
+    youth_tour(api)
+
+    data = Requirement.overview(seeded, 'youth')
     kinds = {g['kind'] for s in data['sections'] for g in s['groups']}
-    assert 'youth' not in kinds
+    assert kinds == {'youth'}  # die Jugendtour steht dort ohne Vorgabe
 
 
 def test_endpoint_takes_the_scope(api, seeded):
