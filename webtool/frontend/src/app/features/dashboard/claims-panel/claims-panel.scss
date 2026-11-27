@@ -1,0 +1,101 @@
+:host {
+  display: block;
+}
+
+// Kopf wie bei Supportbox und Beta-Karte, der Umschalter rechts.
+.avk-claims-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+
+  h2 {
+    margin: 0;
+    font-size: 1.15rem;
+  }
+
+  p-button {
+    margin-left: auto;
+  }
+}
+
+.avk-claims-sub,
+.avk-claims-muted {
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.avk-claims-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(10rem, 2fr) minmax(8rem, 1fr) auto 6.5rem 8rem auto;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.4rem 0;
+  }
+
+  li + li {
+    border-top: 1px solid var(--p-content-border-color, #e5e7eb);
+  }
+}
+
+.avk-claims-event {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.avk-claims-ref {
+  font-weight: 600;
+  color: var(--p-primary-color, #10b981);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.avk-claims-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avk-claims-amount {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.avk-claims-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+.avk-claims-superseded {
+  opacity: 0.6;
+}
+
+.avk-claims-empty {
+  margin: 0.75rem 0 0;
+  opacity: 0.7;
+}
+
+.avk-claims-error {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.75rem 0 0;
+  font-size: 0.85rem;
+  color: #d03b3b;
+}
+
+// Schmal: Veranstaltung und Trainer oben, Rest darunter.
+@media (max-width: 48rem) {
+  .avk-claims-list li {
+    grid-template-columns: 1fr auto;
+  }
+}

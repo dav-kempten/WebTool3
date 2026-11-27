@@ -5,7 +5,7 @@ from rest_framework import viewsets, permissions, status, mixins
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from server import claims, printouts
+from server import claims, printouts, submissions
 from server.views.frontend import locks
 from server.models import Instruction, Season
 from server.serializers.client.activity import ActivitySerializer
@@ -153,6 +153,11 @@ class InstructionViewSet(mixins.CreateModelMixin, viewsets.GenericViewSet):
     def claim(self, request, pk=None):
         """Abrechnung: GET Vorbelegung, POST Vorschau (JSON) oder PDF, see server/claims.py."""
         return claims.respond(request, self.get_object(), 'course')
+
+    @action(detail=True, methods=['post'], url_path='claim/submit', permission_classes=[permissions.IsAuthenticated])
+    def claim_submit(self, request, pk=None):
+        """Abrechnung einreichen: schickt den Bestätigungscode, see server/submissions.py."""
+        return submissions.request_code(request, self.get_object(), 'course')
 
     def destroy(self, request, pk=None, *args, **kwargs):
 

@@ -1,11 +1,12 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MessageService } from 'primeng/api';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../core/services/auth.service';
 import { ClaimService } from '../../../core/services/claim.service';
-import { ClaimDefaults, ClaimInput, ClaimResult } from '../../../models/claim';
+import { ClaimDefaults, ClaimInput, ClaimResult, ClaimSubmission } from '../../../models/claim';
 import { ClaimDialog } from './claim-dialog';
 
 const DEFAULTS: ClaimDefaults = {
@@ -50,6 +51,25 @@ const DEFAULTS: ClaimDefaults = {
   },
 };
 
+const SUBMISSION: ClaimSubmission = {
+  id: 3,
+  kind: 'course',
+  eventId: 5,
+  reference: 'GKS-701',
+  title: 'Grundkurs Skitour',
+  trainerId: 7,
+  trainerName: 'Anna Alpin',
+  version: 1,
+  status: 'submitted',
+  total: '166.50',
+  confirmed: '2027-04-01T10:00:00+02:00',
+  sha256: 'ab',
+  approved: null,
+  approvedBy: '',
+  paid: null,
+  paidBy: '',
+};
+
 const RESULT: ClaimResult = {
   dayAmounts: ['32.50', '85.00'],
   nightAmounts: ['25.00'],
@@ -66,13 +86,19 @@ const RESULT: ClaimResult = {
  * only `render` draws it; the logic tests run the component on an empty
  * template, as they never look at the DOM.
  */
-function setup(office = false, render = false) {
+function setup(office = false, render = false, me = 7) {
   const previews: ClaimInput[] = [];
   const downloads: ClaimInput[] = [];
+  const codeRequests: ClaimInput[] = [];
+  const confirms: string[] = [];
+  let confirmFails = false;
   TestBed.configureTestingModule({
     providers: [
       MessageService,
-      { provide: AuthService, useValue: { isOfficeOrAbove: signal(office) } },
+      {
+        provide: AuthService,
+        useValue: { isOfficeOrAbove: signal(office), permission: signal({ permissionLevel: 1, guideId: me }) },
+      },
       {
         provide: ClaimService,
         useValue: {
@@ -84,6 +110,17 @@ function setup(office = false, render = false) {
           download: (_kind: string, _id: number, input: ClaimInput, done?: () => void) => {
             downloads.push(input);
             done?.();
+          },
+          submissions: () => of([] as ClaimSubmission[]),
+          requestCode: (_kind: string, _id: number, input: ClaimInput) => {
+            codeRequests.push(input);
+            return of({ id: 3, email: 'a***@example.org', minutes: 15 });
+          },
+          confirm: (_id: number, code: string) => {
+            confirms.push(code);
+            return confirmFails
+              ? throwError(() => new HttpErrorResponse({ status: 400, error: { code: ['Der Code stimmt nicht.'] } }))
+              : of({ ...SUBMISSION, version: 2 });
           },
         },
       },
@@ -97,7 +134,15 @@ function setup(office = false, render = false) {
   fixture.componentRef.setInput('eventId', 5);
   fixture.componentRef.setInput('visible', true);
   fixture.detectChanges();
-  return { fixture, dialog: fixture.componentInstance, previews, downloads };
+  return {
+    fixture,
+    dialog: fixture.componentInstance,
+    previews,
+    downloads,
+    codeRequests,
+    confirms,
+    failConfirm: () => (confirmFails = true),
+  };
 }
 
 describe('ClaimDialog', () => {
@@ -187,5 +232,57 @@ describe('ClaimDialog', () => {
     expect(downloads).toHaveLength(1);
     expect(downloads[0].days.every((d) => !('estimated' in d))).toBe(true);
     expect(dialog.downloading()).toBe(false);
+  });
+
+  it('submits only for oneself', () => {
+    expect(setup(false, false, 7).dialog.canSubmit()).toBe(true);
+    TestBed.resetTestingModule();
+    const { dialog } = setup(true, false, 99);
+    expect(dialog.canSubmit()).toBe(false);
+    dialog.chooseTrainer(8);
+    expect(dialog.canSubmit()).toBe(false);
+  });
+
+  it('asks for the assurance, then a code, then submits with it', () => {
+    const { dialog, codeRequests, confirms } = setup();
+    dialog.requestCode();
+    expect(codeRequests).toHaveLength(0);
+
+    dialog.assured.set(true);
+    dialog.requestCode();
+    expect(codeRequests).toHaveLength(1);
+    expect(codeRequests[0].days.every((d) => !('estimated' in d))).toBe(true);
+    expect(dialog.submitStep()).toBe('code');
+    expect(dialog.codeSent()?.email).toBe('a***@example.org');
+
+    dialog.code.set('12 34 5');
+    expect(dialog.codeReady()).toBe(false);
+    dialog.code.set('123 456');
+    expect(dialog.codeReady()).toBe(true);
+    dialog.confirmCode();
+    expect(confirms).toEqual(['123456']);
+    expect(dialog.submitStep()).toBe('done');
+    expect(dialog.submitted()?.version).toBe(2);
+  });
+
+  it('shows a refused code and lets the trainer try again', () => {
+    const { dialog, failConfirm } = setup();
+    failConfirm();
+    dialog.assured.set(true);
+    dialog.requestCode();
+    dialog.code.set('000000');
+    dialog.confirmCode();
+    expect(dialog.submitStep()).toBe('code');
+    expect(dialog.submitError()).toBe('Der Code stimmt nicht.');
+  });
+
+  it('wants a new code once the data change after it was sent', () => {
+    const { dialog } = setup();
+    dialog.assured.set(true);
+    dialog.requestCode();
+    dialog.patch({ carKm: 10 });
+    expect(dialog.submitStep()).toBe('idle');
+    expect(dialog.codeSent()).toBeNull();
+    expect(dialog.submitError()).toContain('neuen Code');
   });
 });

@@ -16,7 +16,7 @@
     <div class="avk-claim">
       <p class="avk-claim-muted">
         <strong>{{ d.reference }}</strong> · {{ d.title }} · {{ d.begin }} – {{ d.end }} ·
-        {{ isCourse() ? 'Kurs' : 'Tourenbetrieb' }}. Alles ist korrigierbar; gespeichert wird nichts.
+        {{ isCourse() ? 'Kurs' : 'Tourenbetrieb' }}. Alles ist korrigierbar; gespeichert wird erst beim Einreichen.
       </p>
 
       <!-- Person und Konto -->
@@ -212,6 +212,71 @@
           </div>
         }
       </section>
+
+      <!-- Einreichen: bestätigt mit einem Code an die hinterlegte Adresse -->
+      @if (canSubmit()) {
+        <section class="avk-claim-submit">
+          <h3>Einreichen</h3>
+          @if (submitStep() === 'done') {
+            <p-message severity="success">
+              Eingereicht als Fassung {{ submitted()?.version }}. Die Geschäftsstelle und du bekommt das PDF per Mail.
+              @if (submitted()?.mailed === false) {
+                Die Mail ging gerade nicht hinaus – die Geschäftsstelle sieht deine Abrechnung trotzdem im WebTool.
+              }
+            </p-message>
+          } @else if (codeSent() && (submitStep() === 'code' || submitStep() === 'confirming')) {
+            <p class="avk-claim-muted">
+              Der Code ist an <strong>{{ codeSent()?.email }}</strong> unterwegs und gilt {{ codeSent()?.minutes }} Minuten.
+            </p>
+            <div class="avk-claim-code">
+              <input pInputText pSize="small" inputmode="numeric" autocomplete="one-time-code" maxlength="7"
+                     placeholder="6-stelliger Code" aria-label="Code aus der E-Mail"
+                     [ngModel]="code()" (ngModelChange)="code.set($event)" (keydown.enter)="confirmCode()" />
+              <p-button label="Verbindlich einreichen" icon="pi pi-send" [loading]="submitStep() === 'confirming'"
+                        [disabled]="!codeReady()" (onClick)="confirmCode()" />
+              <p-button label="Neuen Code" [text]="true" size="small" (onClick)="requestCode()" />
+            </div>
+          } @else {
+            <p class="avk-claim-muted">
+              Statt auszudrucken und zu unterschreiben: Wir schicken dir einen Code an deine in der
+              Mitgliederverwaltung hinterlegte E-Mail-Adresse. Mit dem Code reichst du verbindlich ein; die
+              Abrechnung geht als PDF an die Geschäftsstelle und an dich. Für eine Korrektur reichst du einfach
+              noch einmal ein, die neue Fassung ersetzt dann die alte.
+            </p>
+            <div class="avk-claim-assure">
+              <p-checkbox inputId="avk-claim-assured" [binary]="true" [ngModel]="assured()" (ngModelChange)="assured.set($event)" />
+              <label for="avk-claim-assured">
+                Ich versichere, dass meine Angaben stimmen, und bitte um Überweisung. Die Erklärung zum
+                Steuerfreibetrag (3.300 €) auf dem PDF gilt für mich.
+              </label>
+            </div>
+            <p-button label="Code anfordern" icon="pi pi-envelope" [loading]="submitStep() === 'requesting'"
+                      [disabled]="!assured() || ibanInvalid()" (onClick)="requestCode()" />
+          }
+          @if (submitError()) {
+            <small class="avk-claim-error">{{ submitError() }}</small>
+          }
+        </section>
+      }
+
+      @if (submissions().length) {
+        <section>
+          <h3>Bereits eingereicht</h3>
+          <ul class="avk-claim-history">
+            @for (s of submissions(); track s.id) {
+              <li [class.avk-claim-superseded]="s.status === 'superseded'">
+                <span>{{ s.trainerName }}</span>
+                <span>Fassung {{ s.version }}</span>
+                <span>{{ s.confirmed | date: 'dd.MM.yyyy HH:mm' }}</span>
+                <span class="avk-claim-amount">{{ euro(s.total) }}</span>
+                <span class="avk-claim-muted">{{ statusText(s) }}</span>
+                <p-button icon="pi pi-file-pdf" [text]="true" size="small" severity="secondary"
+                          (onClick)="downloadSubmission(s)" ariaLabel="PDF dieser Fassung" />
+              </li>
+            }
+          </ul>
+        </section>
+      }
 
       <div class="avk-claim-actions">
         <small class="avk-claim-muted">Sätze nach {{ d.rates.leitfaden }}.</small>

@@ -152,3 +152,47 @@ export function inputFromDefaults(defaults: ClaimDefaults): ClaimInput {
     note: '',
   };
 }
+
+/** Antwort auf das Einreichen: der Code ist unterwegs (POST …/claim/submit/). */
+export interface ClaimCodeSent {
+  /** Die wartende Einreichung, mit dem Code zu bestätigen. */
+  id: number;
+  /** Die hinterlegte Adresse, maskiert (j***@dav-kempten.de). */
+  email: string;
+  minutes: number;
+}
+
+/** Eine eingereichte Abrechnung (`/api/frontend/claims/`). */
+export interface ClaimSubmission {
+  id: number;
+  kind: 'tour' | 'course';
+  eventId: number | null;
+  reference: string;
+  title: string;
+  trainerId: number | null;
+  trainerName: string;
+  version: number;
+  status: 'submitted' | 'superseded';
+  total: string;
+  confirmed: string;
+  sha256: string;
+  approved: string | null;
+  approvedBy: string;
+  paid: string | null;
+  paidBy: string;
+  /** Nur in der Antwort aufs Bestätigen: ob die Mails hinausgingen. */
+  mailed?: boolean;
+}
+
+export interface ClaimSubmissionFilter {
+  tour?: number;
+  instruction?: number;
+  /** Eingereicht und noch nicht ausgezahlt. */
+  open?: boolean;
+}
+
+/** Wie weit eine eingereichte Fassung ist, in einem Wort. */
+export function submissionStatus(submission: ClaimSubmission): string {
+  const state = submission.paid ? 'ausgezahlt' : submission.approved ? 'geprüft' : 'eingereicht';
+  return submission.status === 'superseded' ? `ersetzt (${state})` : state;
+}

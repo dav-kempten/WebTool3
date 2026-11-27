@@ -1,14 +1,23 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { MessageService } from 'primeng/api';
-import { ClaimDefaults, ClaimInput, ClaimKind, ClaimResult } from '../../models/claim';
+import {
+  ClaimCodeSent,
+  ClaimDefaults,
+  ClaimInput,
+  ClaimKind,
+  ClaimResult,
+  ClaimSubmission,
+  ClaimSubmissionFilter,
+} from '../../models/claim';
 import { saveDownload } from './printout.service';
 
 /**
  * Abrechnung einer Tour oder eines Kurses: Vorbelegung holen, mit den
- * korrigierten Angaben durchrechnen lassen und als PDF zum Unterschreiben
- * laden. Gespeichert wird dabei nichts (`/api/frontend/<kind>/<id>/claim/`).
+ * korrigierten Angaben durchrechnen lassen, als PDF laden oder einreichen
+ * (`/api/frontend/<kind>/<id>/claim/`). Eingereichte Abrechnungen liegen
+ * unter `/api/frontend/claims/` (server/submissions.py).
  */
 @Injectable({ providedIn: 'root' })
 export class ClaimService {
@@ -47,5 +56,66 @@ export class ClaimService {
         },
       });
   }
+
+  /** Schritt 1 des Einreichens: der Code geht an die hinterlegte Adresse. */
+  requestCode(kind: ClaimKind, id: number, input: ClaimInput): Observable<ClaimCodeSent> {
+    return this.http.post<ClaimCodeSent>(`/api/frontend/${kind}/${id}/claim/submit/`, input);
+  }
+
+  /** Schritt 2: mit dem Code verbindlich einreichen. */
+  confirm(submissionId: number, code: string): Observable<ClaimSubmission> {
+    return this.http.post<ClaimSubmission>(`/api/frontend/claims/${submissionId}/confirm/`, { code });
+  }
+
+  submissions(filter: ClaimSubmissionFilter = {}): Observable<ClaimSubmission[]> {
+    let params = new HttpParams();
+    if (filter.tour != null) {
+      params = params.set('tour', filter.tour);
+    }
+    if (filter.instruction != null) {
+      params = params.set('instruction', filter.instruction);
+    }
+    if (filter.open) {
+      params = params.set('open', 1);
+    }
+    return this.http.get<ClaimSubmission[]>('/api/frontend/claims/', { params });
+  }
+
+  /** Nur die Geschäftsstelle: "geprüft" und "ausgezahlt" setzen oder zurücknehmen. */
+  mark(submissionId: number, marks: { approved?: boolean; paid?: boolean }): Observable<ClaimSubmission> {
+    return this.http.patch<ClaimSubmission>(`/api/frontend/claims/${submissionId}/`, marks);
+  }
+
+  downloadSubmission(submission: ClaimSubmission): void {
+    this.http
+      .get(`/api/frontend/claims/${submission.id}/pdf/`, { observe: 'response', responseType: 'blob' })
+      .subscribe({
+        next: (response) =>
+          saveDownload(response, `Abrechnung_${submission.reference}_Fassung${submission.version}.pdf`),
+        error: () =>
+          this.messages.add({
+            severity: 'error',
+            summary: 'Download fehlgeschlagen',
+            detail: 'Das PDF konnte nicht geladen werden.',
+            life: 8000,
+          }),
+      });
+  }
 }
 
+/** Die Meldung des Backends, sonst ein allgemeiner Satz. */
+export function claimError(error: HttpErrorResponse, fallback: string): string {
+  const body = error?.error;
+  if (body && typeof body === 'object') {
+    if (typeof body.detail === 'string') {
+      return body.detail;
+    }
+    const messages = Object.values(body as Record<string, unknown>)
+      .flatMap((value) => (Array.isArray(value) ? value : [value]))
+      .filter((value): value is string => typeof value === 'string');
+    if (messages.length) {
+      return messages.join(' ');
+    }
+  }
+  return fallback;
+}

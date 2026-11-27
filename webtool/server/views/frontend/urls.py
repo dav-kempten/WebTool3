@@ -13,6 +13,7 @@ from . import GuideViewSet
 from . import RequirementViewSet
 from . import SupportViewSet
 from . import FeatureViewSet
+from server.submissions import SubmissionViewSet
 
 router = DefaultRouter()
 router.register(r'names', NamesViewSet, basename='names')
@@ -28,3 +29,4 @@ router.register(r'guides', GuideViewSet, basename='guides')
 router.register(r'requirements', RequirementViewSet, basename='requirements')
 router.register(r'support', SupportViewSet, basename='support')
 router.register(r'features', FeatureViewSet, basename='features')
+router.register(r'claims', SubmissionViewSet, basename='claims')

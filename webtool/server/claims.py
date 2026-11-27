@@ -513,24 +513,33 @@ DECLARATION = (
 )
 
 
-def claim_source(activity, kind, data, claim, info):
+def claim_source(activity, kind, data, claim, info, submitted=None):
     """
     Der Inhalt des PDFs in TeX, im Aufbau des Formulars "Abrechnung". ``info``
     sind die Angaben zur Veranstaltung aus ``defaults()`` (Ort, Beginn, Ende, Leiter).
+
+    ``submitted`` ist der Vermerk einer eingereichten Fassung (server/submissions.py):
+    Er steht dann statt der Unterschrift, und statt leerer Linien zum Ausfüllen
+    von Hand steht ein Strich -- an einem eingereichten Beleg schreibt niemand mehr.
     """
+    def field(value):
+        if submitted is None:
+            return value_or_blank(value)
+        return tex(value) if value not in (None, '') else '--'
+
     event = activity.tour if kind == 'tour' else activity.instruction
     art = 'Tourenbetrieb' if kind == 'tour' else f'Kurs, Kategorie {LEVEL_NAMES[claim.level]}'
     days = data.get('days', [])
 
     head = '\n'.join([
-        f'\\claimPair{{Name}}{{{value_or_blank(data.get("name"))}}}{{Veranstaltung}}{{{tex(event.title)}}}',
-        f'\\claimPair{{Anschrift}}{{{value_or_blank(", ".join(l.strip() for l in (data.get("address") or "").splitlines() if l.strip()))}}}'
+        f'\\claimPair{{Name}}{{{field(data.get("name"))}}}{{Veranstaltung}}{{{tex(event.title)}}}',
+        f'\\claimPair{{Anschrift}}{{{field(", ".join(l.strip() for l in (data.get("address") or "").splitlines() if l.strip()))}}}'
         f'{{Buchungscode}}{{{tex(event.reference)}}}',
-        f'\\claimPair{{Telefon}}{{{value_or_blank(data.get("phone"))}}}{{Ort}}{{{value_or_blank(info.get("place"))}}}',
-        f'\\claimPair{{Mitgliedsnummer}}{{{value_or_blank(data.get("memberId"))}}}{{Land}}{{{value_or_blank(data.get("country"))}}}',
-        f'\\claimPair{{Qualifikation}}{{{value_or_blank(data.get("qualification"))}}}{{Beginn}}{{{tex(info.get("begin"))}}}',
+        f'\\claimPair{{Telefon}}{{{field(data.get("phone"))}}}{{Ort}}{{{field(info.get("place"))}}}',
+        f'\\claimPair{{Mitgliedsnummer}}{{{field(data.get("memberId"))}}}{{Land}}{{{field(data.get("country"))}}}',
+        f'\\claimPair{{Qualifikation}}{{{field(data.get("qualification"))}}}{{Beginn}}{{{tex(info.get("begin"))}}}',
         f'\\claimPair{{Art}}{{{tex(art)}}}{{Ende}}{{{tex(info.get("end"))}}}',
-        f'\\claimPair{{Teilnehmer}}{{{value_or_blank(data.get("participants"))}}}'
+        f'\\claimPair{{Teilnehmer}}{{{field(data.get("participants"))}}}'
         f'{{Tage / Leiter}}{{{tex(len(days))} / {tex(info.get("leaders"))}}}',
     ])
 
@@ -555,7 +564,9 @@ def claim_source(activity, kind, data, claim, info):
     parts.append('\\claimMobility')
 
     if data.get('iban'):
-        account = f'IBAN: {tex(data["iban"])}\\\\ Bank: {value_or_blank(data.get("bank"))}'
+        account = f'IBAN: {tex(data["iban"])}\\\\ Bank: {field(data.get("bank"))}'
+    elif submitted is not None:
+        account = 'laut Mitgliederverwaltung'
     else:
         account = (
             '\\claimBox{} lt. Mitgliederverwaltung\\\\[0.6ex]'
@@ -570,7 +581,10 @@ def claim_source(activity, kind, data, claim, info):
     parts.append(f'\\claimAccount{{{account}}}{{{totals}}}')
     parts.append(f'\\claimDeclaration{{{tex(DECLARATION)}}}')
     invoice = data.get('invoiceDate') or datetime.date.today()
-    parts.append(f'\\claimSignature{{{tex(date_format(invoice, "j.n.Y"))}}}')
+    if submitted is None:
+        parts.append(f'\\claimSignature{{{tex(date_format(invoice, "j.n.Y"))}}}')
+    else:
+        parts.append(f'\\claimSubmitted{{{tex(submitted)}}}')
     return '\n\n'.join(parts)
 
 
@@ -584,12 +598,12 @@ def claim_document(content, reference):
     return template('claim.tex').replace('%%Footer%%', tex(footer)).replace('%%Content%%', content)
 
 
-def claim_pdf(activity, kind, data, info):
+def claim_pdf(activity, kind, data, info, submitted=None):
     from server.printouts import render_pdf
 
     claim = compute(dict(data, kind=kind))
     event = activity.tour if kind == 'tour' else activity.instruction
-    return render_pdf(claim_document(claim_source(activity, kind, data, claim, info), event.reference))
+    return render_pdf(claim_document(claim_source(activity, kind, data, claim, info, submitted), event.reference))
 
 
 # --- Schnittstelle --------------------------------------------------------------

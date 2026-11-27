@@ -25,5 +25,6 @@ from .tariff import Tariff
 from .chapter import Chapter
 from .booklet import Booklet
 from .feature import Feature
+from .claim import ClaimSubmission
 from .misc import import_wt2_guides
 from .defaults import *

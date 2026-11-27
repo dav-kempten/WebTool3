@@ -1,5 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, input, model, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { catchError, debounceTime, filter, of, switchMap } from 'rxjs';
 
@@ -15,15 +17,18 @@ import { TooltipModule } from 'primeng/tooltip';
 import { ResponsiveTooltip } from '../../directives/responsive-tooltip';
 
 import { AuthService } from '../../../core/services/auth.service';
-import { ClaimService } from '../../../core/services/claim.service';
+import { ClaimService, claimError } from '../../../core/services/claim.service';
 import {
+  ClaimCodeSent,
   ClaimDay,
   ClaimDefaults,
   ClaimExpense,
   ClaimInput,
   ClaimKind,
   ClaimResult,
+  ClaimSubmission,
   inputFromDefaults,
+  submissionStatus,
 } from '../../../models/claim';
 import { formatIban, isValidIban } from '../../util/iban';
 
@@ -32,13 +37,15 @@ import { formatIban, isValidIban } from '../../util/iban';
  * Sektion. Der Dialog übernimmt die Daten der Veranstaltung, lässt sie
  * korrigieren (Stunden, km, Übernachtungen, Belege …), zeigt laufend die
  * Berechnung nach dem Abrechnungsleitfaden und erzeugt das PDF zum
- * Unterschreiben. Gespeichert wird nichts — Anschrift und IBAN gehen nur in
- * dieses eine PDF.
+ * Unterschreiben -- oder reicht die Abrechnung ein: bestätigt mit einem Code
+ * an die hinterlegte E-Mail-Adresse (server/submissions.py). Gespeichert wird
+ * erst beim Einreichen.
  */
 @Component({
   selector: 'avk-claim-dialog',
   standalone: true,
   imports: [
+    DatePipe,
     FormsModule,
     ButtonModule,
     CheckboxModule,
@@ -68,6 +75,26 @@ export class ClaimDialog {
   readonly result = signal<ClaimResult | null>(null);
   readonly loadError = signal(false);
   readonly downloading = signal(false);
+
+  /** Bereits eingereichte Fassungen dieser Veranstaltung (eigene; die Geschäftsstelle sieht alle). */
+  readonly submissions = signal<ClaimSubmission[]>([]);
+  readonly submitStep = signal<SubmitStep>('idle');
+  readonly assured = signal(false);
+  readonly code = signal('');
+  readonly codeSent = signal<ClaimCodeSent | null>(null);
+  readonly submitted = signal<ClaimSubmission | null>(null);
+  readonly submitError = signal('');
+
+  /**
+   * Einreichen kann jeder nur seine eigene Abrechnung -- der Code geht an die
+   * eigene Adresse. Die Geschäftsstelle erstellt für andere nur das PDF.
+   */
+  readonly codeReady = computed(() => this.code().replace(/\s/g, '').length === 6);
+
+  readonly canSubmit = computed(() => {
+    const trainerId = this.claim()?.trainerId;
+    return trainerId != null && trainerId === this.auth.permission().guideId;
+  });
 
   readonly isCourse = computed(() => this.defaults()?.kind === 'course');
   /** Die Geschäftsstelle rechnet für jede Person der Leitung ab, Trainer nur für sich. */
@@ -127,6 +154,9 @@ export class ClaimDialog {
 
   private load(): void {
     this.defaults.set(null);
+    this.resetSubmit();
+    this.submitted.set(null);
+    this.loadSubmissions();
     this.claim.set(null);
     this.result.set(null);
     this.loadError.set(false);
@@ -148,6 +178,11 @@ export class ClaimDialog {
     const next = structuredClone(current);
     change(next);
     this.claim.set(next);
+    // Der Code gehört zu den Angaben, mit denen er angefordert wurde.
+    if (this.submitStep() === 'code') {
+      this.resetSubmit();
+      this.submitError.set('Die Angaben haben sich geändert. Bitte einen neuen Code anfordern.');
+    }
   }
 
   patch(change: Partial<ClaimInput>): void {
@@ -234,7 +269,82 @@ export class ClaimDialog {
     this.downloading.set(true);
     this.claims.download(this.kind(), this.eventId(), clean(claim), () => this.downloading.set(false));
   }
+
+  // --- Einreichen ---
+
+  private loadSubmissions(): void {
+    const id = this.eventId();
+    const filter = this.kind() === 'tours' ? { tour: id } : { instruction: id };
+    this.claims.submissions(filter).subscribe({
+      next: (list) => this.submissions.set(list),
+      error: () => this.submissions.set([]),
+    });
+  }
+
+  private resetSubmit(): void {
+    this.submitStep.set('idle');
+    this.assured.set(false);
+    this.code.set('');
+    this.codeSent.set(null);
+    this.submitError.set('');
+  }
+
+  /** Schritt 1: Code an die hinterlegte Adresse; auch für "Neuen Code". */
+  requestCode(): void {
+    const claim = this.claim();
+    if (!claim || !this.canSubmit() || this.ibanInvalid() || this.submitStep() === 'requesting') {
+      return;
+    }
+    if (this.submitStep() === 'idle' && !this.assured()) {
+      return;
+    }
+    this.submitStep.set('requesting');
+    this.submitError.set('');
+    this.claims.requestCode(this.kind(), this.eventId(), clean(claim)).subscribe({
+      next: (sent) => {
+        this.codeSent.set(sent);
+        this.code.set('');
+        this.submitStep.set('code');
+      },
+      error: (error: HttpErrorResponse) => {
+        this.submitError.set(claimError(error, 'Der Code konnte nicht angefordert werden.'));
+        this.submitStep.set(this.codeSent() ? 'code' : 'idle');
+      },
+    });
+  }
+
+  /** Schritt 2: mit dem Code verbindlich einreichen. */
+  confirmCode(): void {
+    const sent = this.codeSent();
+    const code = this.code().replace(/\s/g, '');
+    if (!sent || code.length !== 6 || this.submitStep() !== 'code') {
+      return;
+    }
+    this.submitStep.set('confirming');
+    this.submitError.set('');
+    this.claims.confirm(sent.id, code).subscribe({
+      next: (submission) => {
+        this.submitted.set(submission);
+        this.submitStep.set('done');
+        this.loadSubmissions();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.submitError.set(claimError(error, 'Die Abrechnung konnte nicht eingereicht werden.'));
+        this.submitStep.set('code');
+      },
+    });
+  }
+
+  downloadSubmission(submission: ClaimSubmission): void {
+    this.claims.downloadSubmission(submission);
+  }
+
+  statusText(submission: ClaimSubmission): string {
+    return submissionStatus(submission);
+  }
 }
+
+type SubmitStep = 'idle' | 'requesting' | 'code' | 'confirming' | 'done';
 
 /** Was das Backend erwartet: ohne Anzeige-Felder, leere Zahlen als null bzw. 0. */
 function clean(claim: ClaimInput): ClaimInput {

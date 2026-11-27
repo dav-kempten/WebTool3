@@ -105,6 +105,10 @@
     <avk-requirement-panel class="avk-dashboard-requirements" />
   }
 
+  @if (showClaims()) {
+    <avk-claims-panel class="avk-dashboard-claims" />
+  }
+
   @if (canAskForSupport()) {
     <avk-support-box class="avk-dashboard-support" />
   }

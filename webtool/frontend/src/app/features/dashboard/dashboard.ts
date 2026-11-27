@@ -17,6 +17,8 @@ import {
 import { RequirementPanel } from './requirement-panel/requirement-panel';
 import { SupportBox } from './support-box/support-box';
 import { BetaPanel } from './beta-panel/beta-panel';
+import { ClaimsPanel } from './claims-panel/claims-panel';
+import { FeatureKey, FeatureService } from '../../core/services/feature.service';
 
 interface DashboardTile {
   label: string;
@@ -52,6 +54,7 @@ const MY_EVENT_STATES: number[] = getStatesOfGroup(StatesGroup.Active);
     RequirementPanel,
     SupportBox,
     BetaPanel,
+    ClaimsPanel,
   ],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss',
@@ -62,6 +65,7 @@ export class Dashboard {
   private instructions = inject(InstructionsStore);
   private values = inject(ValuesStore);
   private requirements = inject(RequirementsStore);
+  private features = inject(FeatureService);
 
   readonly user = this.auth.user;
   readonly isLoggedIn = this.auth.isLoggedIn;
@@ -78,6 +82,11 @@ export class Dashboard {
 
   /** Die Schalter der Funktionen im Beta-Test sieht nur der Administrator. */
   readonly isAdministrator = this.auth.isAdministrator;
+
+  /** Eingereichte Abrechnungen prüft und zahlt die Geschäftsstelle aus. */
+  readonly showClaims = computed(
+    () => this.auth.isOfficeOrAbove() && this.features.isEnabled(FeatureKey.claim),
+  );
 
   readonly showCreateTour = signal(false);
   readonly showCreateInstruction = signal(false);

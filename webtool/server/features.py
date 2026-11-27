@@ -18,7 +18,7 @@ FEATURES = (
     FeatureInfo(
         CLAIM,
         'Abrechnung',
-        'Trainer erstellen in Tour und Kurs ihre Abrechnung als PDF.',
+        'Trainer erstellen in Tour und Kurs ihre Abrechnung und reichen sie per E-Mail-Code ein.',
     ),
 )
 

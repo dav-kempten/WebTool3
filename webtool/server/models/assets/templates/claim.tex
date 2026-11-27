@@ -109,6 +109,11 @@ Aybühlweg 69, 87439 Kempten (Allgäu) · Tel. +49 (0)831 570097-0\end{tabular}}
 {\small Datum} & {\small Unterschrift (Original)}
 \end{tabularx}\par}
 
+% Statt der Unterschrift: der Vermerk über das elektronische Einreichen.
+\newcommand{\claimSubmitted}[1]{%
+\par\Needspace{6\baselineskip}\vspace{5mm}\noindent
+\colorbox{davLight}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\vspace{0.6ex}\small\RaggedRight #1\par\vspace{0.6ex}}}\par}
+
 \pagestyle{scrheadings}
 \clearpairofpagestyles
 \cfoot*{\davFooterFont\color{davGrey}%%Footer%% \textperiodcentered{} Seite \thepage}

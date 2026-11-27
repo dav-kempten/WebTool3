@@ -186,3 +186,66 @@
     grid-column: auto;
   }
 }
+
+// Einreichen: Versicherung, Code, Ergebnis -- abgesetzt, weil es verbindlich ist.
+.avk-claim-submit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  background: var(--p-content-hover-background, rgba(0, 0, 0, 0.03));
+}
+
+.avk-claim-assure {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+
+  label {
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+}
+
+.avk-claim-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+
+  input {
+    width: 9rem;
+    letter-spacing: 0.15em;
+  }
+}
+
+.avk-claim-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    display: grid;
+    grid-template-columns: 1fr auto auto 6rem 8rem auto;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.2rem 0;
+    font-size: 0.9rem;
+  }
+
+  li + li {
+    border-top: 1px solid var(--p-content-border-color, #e5e7eb);
+  }
+}
+
+.avk-claim-superseded {
+  opacity: 0.6;
+}
+
+@media (max-width: 40rem) {
+  .avk-claim-history li {
+    grid-template-columns: 1fr auto auto;
+  }
+}

@@ -187,3 +187,9 @@ ADMIN_REORDER = (
 SUPPORT_SUBJECT_PREFIX = '[Webtool-Support]'
 SUPPORT_FROM_EMAIL = 'django@dav-kempten.de'
 SUPPORT_RECIPIENTS = ['johannes.buettner@dav-kempten.de']
+
+# Eingereichte Abrechnungen (server/submissions.py) gehen an die Geschäftsstelle,
+# in der Testphase zusätzlich an den Administrator.
+CLAIM_SUBJECT_PREFIX = '[Webtool-Abrechnung]'
+CLAIM_FROM_EMAIL = SUPPORT_FROM_EMAIL
+CLAIM_RECIPIENTS = ['kurse@dav-kempten.de', 'johannes.buettner@dav-kempten.de']

@@ -1,0 +1,62 @@
+<p-card>
+  <div class="avk-claims-head">
+    <h2>Abrechnungen</h2>
+    <span class="avk-claims-sub">
+      {{ showAll() ? 'Alle eingereichten Fassungen.' : 'Eingereicht und noch nicht ausgezahlt.' }}
+    </span>
+    <p-button
+      [label]="showAll() ? 'Nur offene' : 'Alle anzeigen'"
+      [text]="true"
+      size="small"
+      (onClick)="toggleAll()"
+    />
+  </div>
+
+  @if (submissions().length) {
+    <ul class="avk-claims-list">
+      @for (s of submissions(); track s.id) {
+        <li [class.avk-claims-superseded]="s.status === 'superseded'">
+          <span class="avk-claims-event">
+            @if (link(s); as target) {
+              <a [routerLink]="target" class="avk-claims-ref">{{ s.reference }}</a>
+            } @else {
+              <span class="avk-claims-ref">{{ s.reference }}</span>
+            }
+            <span class="avk-claims-title">{{ s.title }}</span>
+          </span>
+          <span>{{ s.trainerName }}</span>
+          <span class="avk-claims-muted">Fassung {{ s.version }} · {{ s.confirmed | date: 'dd.MM.yyyy' }}</span>
+          <span class="avk-claims-amount">{{ euro(s.total) }}</span>
+          <span class="avk-claims-muted" [title]="s.approvedBy ? 'geprüft von ' + s.approvedBy : ''">{{ status(s) }}</span>
+          <span class="avk-claims-actions">
+            <p-button icon="pi pi-file-pdf" [text]="true" size="small" severity="secondary"
+                      ariaLabel="PDF" (onClick)="download(s)" />
+            @if (!s.approved) {
+              <p-button label="Geprüft" icon="pi pi-check" size="small" [outlined]="true"
+                        [loading]="busy() === s.id" (onClick)="mark(s, { approved: true })" />
+            } @else if (!s.paid && s.status === 'submitted') {
+              <p-button label="Ausgezahlt" icon="pi pi-euro" size="small" [outlined]="true"
+                        [loading]="busy() === s.id" (onClick)="mark(s, { paid: true })" />
+              <p-button icon="pi pi-undo" [text]="true" size="small" severity="secondary"
+                        ariaLabel="Geprüft zurücknehmen" (onClick)="mark(s, { approved: false })" />
+            } @else if (s.paid) {
+              <p-button icon="pi pi-undo" [text]="true" size="small" severity="secondary"
+                        ariaLabel="Ausgezahlt zurücknehmen" (onClick)="mark(s, { paid: false })" />
+            }
+          </span>
+        </li>
+      }
+    </ul>
+  } @else if (loaded()) {
+    <p class="avk-claims-empty">
+      {{ showAll() ? 'Noch keine Abrechnung eingereicht.' : 'Keine offenen Abrechnungen.' }}
+    </p>
+  }
+
+  @if (error()) {
+    <p class="avk-claims-error">
+      <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+      {{ error() }}
+    </p>
+  }
+</p-card>
