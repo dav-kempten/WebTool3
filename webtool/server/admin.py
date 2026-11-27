@@ -36,6 +36,8 @@ class RoleAdmin(admin.ModelAdmin):
 class CollectiveAdmin(admin.ModelAdmin):
     # The roles of a group can be edited right on the group as well.
     inlines = (RoleInline,)
+    list_display = ('__str__', 'youth')
+    list_filter = ('youth',)
 
 
 class RequirementAdmin(admin.ModelAdmin):

@@ -56,6 +56,15 @@ export const routes: Routes = [
           },
         ],
       },
+      // Jugend: Touren "Jugend on Tour", Termine der Jugendgruppen und Events
+      // mit Jugendbezug in einer Liste. Bearbeitet wird in den Detailseiten
+      // der jeweiligen Abschnitte.
+      {
+        path: 'youth',
+        data: { breadcrumb: 'Jugend' },
+        loadComponent: () =>
+          import('./features/youth/youth-list/youth-list').then((m) => m.YouthList),
+      },
       // Ported in Phase 3 — placeholder so the menu links resolve.
       {
         path: 'sessions',

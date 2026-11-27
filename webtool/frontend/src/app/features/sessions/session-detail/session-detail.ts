@@ -112,6 +112,8 @@ export class SessionDetail {
   readonly collective = computed(() =>
     this.values.collectiveById().get(this.session()?.collectiveId ?? -1),
   );
+  /** Termine einer Jugendgruppe sind immer Jugendtermine — das Häkchen steht fest. */
+  readonly youthGroup = computed(() => this.collective()?.youth ?? false);
 
   /** Field labels from the most recent failed save, for an inline hint next to the auto-save status. */
   readonly saveErrorSummary = computed(() =>
@@ -283,6 +285,7 @@ export class SessionDetail {
       speaker: [session.speaker],
       collectiveId: [session.collectiveId],
       ladiesOnly: [session.ladiesOnly],
+      youth: [session.youth || this.youthGroup()],
       categoryIds: [session.categoryIds],
       miscCategory: [session.miscCategory],
       equipmentIds: [session.equipmentIds],

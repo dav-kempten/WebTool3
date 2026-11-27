@@ -18,6 +18,7 @@ class SessionListSerializer(serializers.ModelSerializer):
     speaker = serializers.CharField(default=None, read_only=True)
     collectiveId = serializers.PrimaryKeyRelatedField(source='collective_id', read_only=True)
     ladiesOnly = serializers.BooleanField(source='ladies_only', read_only=True)
+    youth = serializers.BooleanField(read_only=True)
     stateId = serializers.PrimaryKeyRelatedField(source='state_id', read_only=True)
     url = serializers.SerializerMethodField()
 
@@ -32,6 +33,7 @@ class SessionListSerializer(serializers.ModelSerializer):
             'speaker',
             'collectiveId',
             'ladiesOnly',
+            'youth',
             'stateId',
             'url'
         )
@@ -60,6 +62,9 @@ class SessionSerializer(InternalFieldsMixin, serializers.ModelSerializer):
     collectiveId = serializers.PrimaryKeyRelatedField(source='collective', queryset=Collective.objects.all())
     session = EventSerializer(default={})
     ladiesOnly = serializers.BooleanField(source='ladies_only', default=False)
+    # Bei Terminen einer Jugendgruppe setzt Session.save die Markierung ohnehin.
+    # Ohne Default: fehlt das Feld (älteres Frontend), bleibt der Wert stehen.
+    youth = serializers.BooleanField(required=False)
     categoryIds = serializers.PrimaryKeyRelatedField(
         source='categories', many=True, default=[], queryset=Category.objects.all()
     )
@@ -86,6 +91,7 @@ class SessionSerializer(InternalFieldsMixin, serializers.ModelSerializer):
             'collectiveId',
             'session',
             'ladiesOnly',
+            'youth',
             'categoryIds', 'miscCategory',
             'equipmentIds', 'miscEquipment',
             'message', 'comment',
@@ -160,6 +166,7 @@ class SessionSerializer(InternalFieldsMixin, serializers.ModelSerializer):
             session = Event.objects.get(pk=session_data.get('pk'))
             update_event(session, session_data, self.context)
         instance.ladies_only = validated_data.get('ladies_only', instance.ladies_only)
+        instance.youth = validated_data.get('youth', instance.youth)
         categories = validated_data.get('categories')
         if categories is not None:
             instance.categories.set(categories)

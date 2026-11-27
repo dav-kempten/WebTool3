@@ -64,6 +64,13 @@
             <p-checkbox formControlName="ladiesOnly" [binary]="true" inputId="ladiesOnlyCheckbox" />
             <label for="ladiesOnlyCheckbox">Von Frauen für Frauen</label>
           </div>
+          <div
+            class="avk-checkbox-item"
+            [pTooltip]="youthGroup() ? 'Termine einer Jugendgruppe sind immer Jugendtermine' : 'Termin erscheint im Abschnitt Jugend'"
+          >
+            <p-checkbox formControlName="youth" [binary]="true" inputId="youthCheckbox" [readonly]="youthGroup()" />
+            <label for="youthCheckbox">Jugend</label>
+          </div>
         </div>
       </p-card>
 

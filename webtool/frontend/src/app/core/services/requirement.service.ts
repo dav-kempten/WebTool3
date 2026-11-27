@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable, catchError, of } from 'rxjs';
-import { RequirementOverview } from '../../models/requirement';
+import { RequirementOverview, RequirementScope } from '../../models/requirement';
 
 const JSON_HEADERS = new HttpHeaders({
   Accept: 'application/json',
@@ -18,9 +18,11 @@ const READ_HEADERS = JSON_HEADERS.set('Cache-Control', 'no-cache').set('Pragma',
 export class RequirementService {
   private http = inject(HttpClient);
 
-  getOverview(): Observable<RequirementOverview | null> {
+  /** `all`: Kurse und Touren fürs Dashboard; `youth`: "Jugend on Tour". */
+  getOverview(scope: RequirementScope = 'all'): Observable<RequirementOverview | null> {
+    const params = scope === 'all' ? undefined : new HttpParams().set('scope', scope);
     return this.http
-      .get<RequirementOverview>('/api/frontend/requirements/', { headers: READ_HEADERS })
+      .get<RequirementOverview>('/api/frontend/requirements/', { headers: READ_HEADERS, params })
       .pipe(catchError(() => of(null)));
   }
 }

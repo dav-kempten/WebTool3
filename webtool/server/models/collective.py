@@ -39,10 +39,26 @@ class Collective(SeasonsMixin, SectionMixin, TimeMixin, DescriptionMixin, models
         help_text="Ansprechpartner für die Gruppe",
     )
 
+    youth = models.BooleanField(
+        'Jugend',
+        db_index=True,
+        default=False,
+        help_text="Gruppe der Jugend: ihre Termine sind immer als Jugend markiert "
+                  "und erscheinen im WebTool im Abschnitt „Jugend“",
+    )
+
     order = fields.OrderField()
 
     def natural_key(self):
         return self.category.code,
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        # Wird eine Gruppe zur Jugendgruppe, ziehen ihre Termine nach. Das
+        # Abwählen lässt die Markierung der Termine stehen -- sie lässt sich
+        # dann am einzelnen Termin zurücknehmen.
+        if self.youth:
+            self.session_list.filter(youth=False).update(youth=True)
 
     natural_key.dependencies = ['server.season', 'server.category']
 
@@ -97,6 +113,14 @@ class Session(TimeMixin, GuidedEventMixin, RequirementMixin, EquipmentMixin, Sta
         default=False,
     )
 
+    youth = models.BooleanField(
+        'Jugend',
+        db_index=True,
+        default=False,
+        help_text="Termin mit Jugendbezug, erscheint im Abschnitt „Jugend“. "
+                  "Bei Terminen einer Jugendgruppe immer gesetzt",
+    )
+
     session = models.OneToOneField(
         Event,
         primary_key=True,
@@ -125,6 +149,12 @@ class Session(TimeMixin, GuidedEventMixin, RequirementMixin, EquipmentMixin, Sta
     @property
     def season(self):
         return self.session.season
+
+    def save(self, *args, **kwargs):
+        # Termine einer Jugendgruppe sind immer Jugendtermine.
+        if self.collective_id and self.collective.youth:
+            self.youth = True
+        super().save(*args, **kwargs)
 
     def natural_key(self):
         return self.season.name, str(self.session.reference)

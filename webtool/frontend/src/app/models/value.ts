@@ -133,6 +133,8 @@ export interface Collective {
   name: string;
   managers: number[];
   description: string;
+  /** Jugendgruppe: ihre Termine stehen immer im Abschnitt Jugend. */
+  youth: boolean;
 }
 
 export interface TourCalculation {

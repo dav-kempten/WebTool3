@@ -265,6 +265,7 @@ export const SessionsStore = signalStore(
           guideId: changes.guideId,
           speaker: changes.speaker,
           ladiesOnly: changes.ladiesOnly,
+          youth: changes.youth,
           stateId: changes.stateId,
         } as Partial<SessionSummary>);
       },
@@ -274,7 +275,10 @@ export const SessionsStore = signalStore(
         // the summary instead of waiting for the next save.
         const session = store.entities().find((s) => s.sessionId === id);
         if (session) {
-          syncSummary(session.id, { title: changes.title } as Partial<SessionSummary>);
+          syncSummary(session.id, {
+            title: changes.title,
+            startDate: changes.startDate,
+          } as Partial<SessionSummary>);
         }
       },
       create,

@@ -39,6 +39,7 @@ WebTool3/
 │               ├── dashboard/
 │               ├── tours/        # tour-list, tour-detail
 │               ├── instructions/ # Courses: instruction-list, instruction-detail
+│               ├── youth/        # /youth: Jugend on Tour + youth-flagged sessions/events, youth requirement panel
 │               ├── sessions/     # Group dates: session-list, session-detail (also /events: the group EVT)
 │               └── guides/       # Trainers — components exist, route still stubbed
 ├── pyproject.toml         # Python dependencies (managed with uv)

@@ -10,6 +10,8 @@ export interface Session {
   collectiveId: number;
   sessionId: number;
   ladiesOnly: boolean;
+  /** Termin mit Jugendbezug; bei Jugendgruppen immer gesetzt. */
+  youth: boolean;
   categoryIds: number[];
   miscCategory: string;
   equipmentIds: number[];
@@ -29,10 +31,13 @@ export interface SessionSummary {
   id: number;
   reference: string;
   title: string;
+  startDate: string;
   guideId: number;
   speaker: string;
   collectiveId: number;
   ladiesOnly: boolean;
+  /** Termin mit Jugendbezug; bei Jugendgruppen immer gesetzt. */
+  youth: boolean;
   stateId: number;
   url: string;
 }

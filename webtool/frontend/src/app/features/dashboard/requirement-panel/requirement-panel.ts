@@ -1,11 +1,15 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
-import { RequirementsStore } from '../../../core/stores/requirements.store';
+import {
+  RequirementsStore,
+  YouthRequirementsStore,
+} from '../../../core/stores/requirements.store';
 import {
   RequirementEntry,
   RequirementGroup,
+  RequirementScope,
   RequirementSection,
 } from '../../../models/requirement';
 
@@ -106,21 +110,29 @@ function percentOf(actual: number, target: number): number {
   styleUrl: './requirement-panel.scss',
 })
 export class RequirementPanel {
-  private store = inject(RequirementsStore);
+  /** `all` on the dashboard, `youth` in the youth section ("Jugend on Tour"). */
+  readonly scope = input<RequirementScope>('all');
 
-  readonly season = this.store.season;
-  readonly periodStart = this.store.periodStart;
-  readonly periodEnd = this.store.periodEnd;
-  readonly loading = this.store.loading;
-  readonly loaded = this.store.loaded;
-  readonly failed = this.store.failed;
+  private allStore = inject(RequirementsStore);
+  private youthStore = inject(YouthRequirementsStore);
+  private readonly store = computed(() =>
+    this.scope() === 'youth' ? this.youthStore : this.allStore,
+  );
+
+  readonly youth = computed(() => this.scope() === 'youth');
+  readonly season = computed(() => this.store().season());
+  readonly periodStart = computed(() => this.store().periodStart());
+  readonly periodEnd = computed(() => this.store().periodEnd());
+  readonly loading = computed(() => this.store().loading());
+  readonly loaded = computed(() => this.store().loaded());
+  readonly failed = computed(() => this.store().failed());
 
   readonly statusLabels = STATUS_LABELS;
   readonly statusIcons = STATUS_ICONS;
   readonly legend: RequirementStatus[] = ['open', 'short', 'met'];
 
   readonly sections = computed<RequirementSectionView[]>(() =>
-    this.store.sections().map((section) => this.toSection(section)),
+    this.store().sections().map((section) => this.toSection(section)),
   );
 
   /** True once there is a target to show — an empty season says so instead. */
@@ -131,7 +143,7 @@ export class RequirementPanel {
   );
 
   refresh(): void {
-    this.store.load();
+    this.store().load();
   }
 
   private toSection(section: RequirementSection): RequirementSectionView {
