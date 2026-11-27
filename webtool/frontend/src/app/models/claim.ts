@@ -4,8 +4,31 @@
  * Dezimal-Strings ("40.00"), Daten als ISO-Datum.
  */
 
-/** URL-Segment der API, wie beim Ausdruck. */
-export type ClaimKind = 'tours' | 'instructions';
+/** URL-Segment der API, wie beim Ausdruck; 'blank' ist das Blanko-Formular ohne Veranstaltung. */
+export type ClaimKind = 'tours' | 'instructions' | 'blank';
+
+/** Was das Blanko-Formular statt der Veranstaltung abfragt. */
+export interface ClaimBlankEvent {
+  eventKind: 'tour' | 'course';
+  eventTitle: string;
+  eventReference: string;
+  eventPlace: string;
+  eventBegin: string | null;
+  eventEnd: string | null;
+  leaders: number;
+  /** Eine frühere eigene Blanko-Abrechnung, die diese korrigiert. */
+  replaces: number | null;
+}
+
+/** Eine eingereichte Blanko-Abrechnung, die eine Korrektur ersetzen kann. */
+export interface ClaimReplaceable {
+  id: number;
+  title: string;
+  reference: string;
+  version: number;
+  confirmed: string;
+  total: string;
+}
 
 export type Bahncard = 'none' | 'bc25' | 'bc50';
 
@@ -38,7 +61,7 @@ export interface ClaimExpense {
 }
 
 /** Was der Dialog an das Backend schickt — die korrigierten Angaben. */
-export interface ClaimInput {
+export interface ClaimInput extends Partial<ClaimBlankEvent> {
   trainerId: number | null;
   name: string;
   address: string;
@@ -102,6 +125,9 @@ export interface ClaimDefaults {
   participants: number | null;
   invoiceDate: string;
   rates: ClaimRates;
+  /** Blanko-Formular: die Veranstaltung steht nicht im WebTool. */
+  blank?: boolean;
+  replaceable?: ClaimReplaceable[];
 }
 
 /** Eine Zeile wie im Formular: Kategorie, Satz, Anzahl, Betrag. */
@@ -150,6 +176,18 @@ export function inputFromDefaults(defaults: ClaimDefaults): ClaimInput {
     participants: defaults.participants,
     invoiceDate: defaults.invoiceDate,
     note: '',
+    ...(defaults.blank
+      ? {
+          eventKind: 'tour' as const,
+          eventTitle: '',
+          eventReference: '',
+          eventPlace: '',
+          eventBegin: defaults.invoiceDate,
+          eventEnd: null,
+          leaders: 1,
+          replaces: null,
+        }
+      : {}),
   };
 }
 
@@ -166,6 +204,7 @@ export interface ClaimCodeSent {
 export interface ClaimSubmission {
   id: number;
   kind: 'tour' | 'course';
+  blank: boolean;
   eventId: number | null;
   reference: string;
   title: string;
@@ -187,6 +226,8 @@ export interface ClaimSubmission {
 export interface ClaimSubmissionFilter {
   tour?: number;
   instruction?: number;
+  /** Nur Blanko-Formulare. */
+  blank?: boolean;
   /** Eingereicht und noch nicht ausgezahlt. */
   open?: boolean;
 }

@@ -25,17 +25,17 @@ export class ClaimService {
   private messages = inject(MessageService);
 
   defaults(kind: ClaimKind, id: number): Observable<ClaimDefaults> {
-    return this.http.get<ClaimDefaults>(`/api/frontend/${kind}/${id}/claim/`);
+    return this.http.get<ClaimDefaults>(claimUrl(kind, id));
   }
 
   preview(kind: ClaimKind, id: number, input: ClaimInput): Observable<ClaimResult> {
-    return this.http.post<ClaimResult>(`/api/frontend/${kind}/${id}/claim/`, input);
+    return this.http.post<ClaimResult>(claimUrl(kind, id), input);
   }
 
   /** `done` läuft, sobald der Download begonnen hat oder fehlgeschlagen ist. */
   download(kind: ClaimKind, id: number, input: ClaimInput, done?: () => void): void {
     this.http
-      .post(`/api/frontend/${kind}/${id}/claim/`, input, {
+      .post(claimUrl(kind, id), input, {
         observe: 'response',
         responseType: 'blob',
         headers: { Accept: 'application/pdf' },
@@ -59,7 +59,7 @@ export class ClaimService {
 
   /** Schritt 1 des Einreichens: der Code geht an die hinterlegte Adresse. */
   requestCode(kind: ClaimKind, id: number, input: ClaimInput): Observable<ClaimCodeSent> {
-    return this.http.post<ClaimCodeSent>(`/api/frontend/${kind}/${id}/claim/submit/`, input);
+    return this.http.post<ClaimCodeSent>(`${claimUrl(kind, id)}submit/`, input);
   }
 
   /** Schritt 2: mit dem Code verbindlich einreichen. */
@@ -74,6 +74,9 @@ export class ClaimService {
     }
     if (filter.instruction != null) {
       params = params.set('instruction', filter.instruction);
+    }
+    if (filter.blank) {
+      params = params.set('blank', 1);
     }
     if (filter.open) {
       params = params.set('open', 1);
@@ -101,6 +104,11 @@ export class ClaimService {
           }),
       });
   }
+}
+
+/** Tour oder Kurs: `/api/frontend/<kind>/<id>/claim/`; das Blanko-Formular hat keine Veranstaltung. */
+function claimUrl(kind: ClaimKind, id: number): string {
+  return kind === 'blank' ? '/api/frontend/claims/blank/' : `/api/frontend/${kind}/${id}/claim/`;
 }
 
 /** Die Meldung des Backends, sonst ein allgemeiner Satz. */

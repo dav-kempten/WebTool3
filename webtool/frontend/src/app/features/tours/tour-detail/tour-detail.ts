@@ -141,9 +141,12 @@ export class TourDetail {
 
   // --- permissions ---
   private readonly permission = this.auth.permission;
-  readonly isOwner = computed(
-    () => this.permission().guideId === this.tour()?.guideId,
-  );
+  /** Leitung oder Team: beide bearbeiten die Tour, solange sie "In Arbeit" ist. */
+  readonly isOwner = computed(() => {
+    const me = this.permission().guideId;
+    const tour = this.tour();
+    return me != null && !!tour && (tour.guideId === me || tour.teamIds.includes(me));
+  });
   readonly canView = computed(
     () => this.auth.isCoordinatorOrAbove() || (this.auth.isGuideOnly() && this.isOwner()),
   );
@@ -163,9 +166,7 @@ export class TourDetail {
     if (!this.features.isEnabled(FeatureKey.claim)) {
       return false;
     }
-    const item = this.tour();
-    const me = this.auth.permission().guideId;
-    return this.isOffice() || this.isOwner() || (!!item && me != null && item.teamIds.includes(me));
+    return this.isOffice() || this.isOwner();
   });
   readonly showClaim = signal(false);
 

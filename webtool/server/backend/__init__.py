@@ -39,11 +39,15 @@ class Backend(ModelBackend):
 
         if obj:
             if isinstance(obj, Tour):
-                user_is_owner = obj.guide.user_id == user_obj.id
+                # Das Team zählt wie die Leitung (views/frontend/tours.py, instructions.py).
+                user_is_owner = (obj.guide.user_id == user_obj.id
+                                 or obj.team.filter(user_id=user_obj.id).exists())
                 if not user_is_owner:
                     return user_obj._perm_cache - {'server.change_tour'}
             elif isinstance(obj, Instruction):
-                user_is_owner = obj.guide.user_id == user_obj.id
+                # Das Team zählt wie die Leitung (views/frontend/tours.py, instructions.py).
+                user_is_owner = (obj.guide.user_id == user_obj.id
+                                 or obj.team.filter(user_id=user_obj.id).exists())
                 if not user_is_owner:
                     return user_obj._perm_cache - {'server.change_instruction'}
             elif isinstance(obj, Session):

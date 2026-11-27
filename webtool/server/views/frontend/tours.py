@@ -21,7 +21,8 @@ class IsOwnerOrReadOnly(permissions.BasePermission):
 
     @staticmethod
     def owns(user, obj):
-        return obj.guide is not None and obj.guide.user == user
+        """Leitung oder Team: beide bearbeiten die Tour, solange sie "In Arbeit" ist."""
+        return (obj.guide is not None and obj.guide.user == user) or obj.team.filter(user=user).exists()
 
     def has_permission(self, request, view):
         locks.refuse_upsert(request)
@@ -58,7 +59,9 @@ class TourViewSet(mixins.CreateModelMixin, viewsets.GenericViewSet):
     def get_queryset(self):
         # Last, this and next season. The former start-date filter was computed
         # once at import time and went stale at the turn of the year.
-        return Tour.objects.filter(deprecated=False, tour__season__in=Season.visible('frontend'))
+        return Tour.objects.filter(
+            deprecated=False, tour__season__in=Season.visible('frontend'),
+        ).prefetch_related('team')
 
     def get_serializer_class(self):
         if self.action == 'list':

@@ -15,8 +15,9 @@ import pytest
 from django.core import mail
 from django.test import override_settings
 from django.utils import timezone
+from rest_framework.test import APIClient
 
-from server import claims, features
+from server import claims, features, submissions
 from server.models import ClaimSubmission
 from server.tests.helpers import NEXT
 from server.tests.test_claims import claim_enabled, client_for, make_guide, tour  # noqa: F401 (Fixtures)
@@ -31,7 +32,7 @@ CLAIMS = '/api/frontend/claims/'
 def fake_pdf(monkeypatch):
     notes = []
 
-    def render(activity, kind, data, info, submitted=None):
+    def render(kind, data, info, submitted=None):
         notes.append(submitted)
         return FAKE_PDF
     monkeypatch.setattr(claims, 'claim_pdf', render)
@@ -285,7 +286,7 @@ def test_the_submitted_source_has_no_blanks_and_no_signature(tour):
     claim = claims.compute(dict(data, kind='tour'))
     info = claims.defaults(tour, 'tour', tour.guide.user)
 
-    source = claims.claim_source(tour, 'tour', data, claim, info, submitted='Elektronisch eingereicht')
+    source = claims.claim_source('tour', data, claim, info, submitted='Elektronisch eingereicht')
     assert '\\claimSubmitted{Elektronisch eingereicht}' in source
     assert '\\claimSignature' not in source
     assert '\\claimBlank' not in source
@@ -298,3 +299,99 @@ def test_the_whole_way_with_a_real_pdf(tour):
     submission = ClaimSubmission.objects.get(pk=pk)
     assert bytes(submission.pdf).startswith(b'%PDF')
     assert submission.sha256 == hashlib.sha256(bytes(submission.pdf)).hexdigest()
+
+
+# --- Blanko-Formular ----------------------------------------------------------------
+
+BLANK = '/api/frontend/claims/blank/'
+
+
+def blank_body(**changes):
+    data = {'name': 'Leiter Muster', 'eventKind': 'course', 'eventTitle': 'Kletterkurs Halle',
+            'eventPlace': 'Kletterzentrum', 'eventBegin': f'{NEXT}-02-01', 'eventEnd': f'{NEXT}-02-02',
+            'level': 2, 'days': [{'date': f'{NEXT}-02-01', 'hours': '4'}]}
+    data.update(changes)
+    return data
+
+
+def request_blank_code(guide, **changes):
+    mail.outbox.clear()
+    response = client_for(guide).post(BLANK + 'submit/', blank_body(**changes), format='json')
+    assert response.status_code == 201, response.content
+    code = re.search(r'^\s+(\d{6})$', mail.outbox[-1].body, re.M).group(1)
+    return response.json()['id'], code
+
+
+def test_blank_defaults_carry_the_person_only(tour):
+    data = client_for(tour.guide).get(BLANK).json()
+    assert data['blank'] is True
+    assert data['trainerId'] == tour.guide.pk
+    assert data['title'] == '' and data['days'] == []
+    assert data['replaceable'] == []
+
+
+def test_blank_is_for_trainers_and_the_office(seeded):
+    from django.contrib.auth import get_user_model
+    nobody = get_user_model().objects.create_user('niemand', 'n@example.org', 'x')
+    client = APIClient(HTTP_HOST='localhost')
+    client.force_authenticate(nobody)
+    assert client.get(BLANK).status_code == 403
+    assert client_for(make_guide('buero', is_staff=True)).get(BLANK).status_code == 200
+
+
+def test_blank_preview_computes_by_the_chosen_kind(tour):
+    data = client_for(tour.guide).post(BLANK, blank_body(), format='json').json()
+    # Kurs Kat. II, 4 Std. = bis 6 Std. 30 €.
+    assert data['total'] == '30.00'
+
+
+def test_blank_source_takes_the_event_from_the_input(tour):
+    serializer = submissions.BlankClaimSerializer(data=blank_body(eventReference='X-1'))
+    serializer.is_valid(raise_exception=True)
+    data = dict(serializer.validated_data)
+    info = submissions.blank_info(data)
+    source = claims.claim_source('course', data, claims.compute(dict(data, kind='course')), info)
+    for text in ('Kletterkurs Halle', 'X-1', 'Kletterzentrum', f'1.2.{NEXT}', f'2.2.{NEXT}'):
+        assert text in source, text
+
+
+def test_a_blank_claim_needs_title_and_begin(tour):
+    client = client_for(tour.guide)
+    assert client.post(BLANK + 'submit/', blank_body(eventTitle=' '), format='json').status_code == 400
+    assert client.post(BLANK + 'submit/', blank_body(eventBegin=None), format='json').status_code == 400
+    assert ClaimSubmission.objects.count() == 0
+
+
+def test_blank_claims_are_versions_only_when_they_say_so(tour, fake_pdf):
+    first, code = request_blank_code(tour.guide)
+    assert confirm(tour.guide, first, code).json()['version'] == 1
+    # Eine zweite, eigenständige Blanko-Abrechnung beginnt wieder bei Fassung 1.
+    other, code = request_blank_code(tour.guide, eventTitle='Anderer Kurs')
+    assert confirm(tour.guide, other, code).json()['version'] == 1
+    assert ClaimSubmission.objects.get(pk=first).status == ClaimSubmission.SUBMITTED
+
+    # Die Korrektur der ersten ersetzt nur die erste.
+    fix, code = request_blank_code(tour.guide, replaces=first, carKm=20)
+    data = confirm(tour.guide, fix, code).json()
+    assert (data['version'], data['blank']) == (2, True)
+    assert ClaimSubmission.objects.get(pk=first).status == ClaimSubmission.SUPERSEDED
+    assert ClaimSubmission.objects.get(pk=other).status == ClaimSubmission.SUBMITTED
+    assert 'Ersetzt Fassung 1' in fake_pdf[-1]
+
+    offered = client_for(tour.guide).get(BLANK).json()['replaceable']
+    assert {o['id'] for o in offered} == {other, fix}
+    assert [s['id'] for s in client_for(tour.guide).get(CLAIMS + '?blank=1').json()] == [fix, other, first]
+
+
+def test_nobody_corrects_someone_elses_blank_claim(tour, fake_pdf):
+    first, code = request_blank_code(tour.guide)
+    confirm(tour.guide, first, code)
+    response = client_for(tour.team.get()).post(BLANK + 'submit/', blank_body(replaces=first), format='json')
+    assert response.status_code == 400
+
+
+def test_team_members_claim_like_the_leader(tour, fake_pdf):
+    helper = tour.team.get()
+    assert client_for(helper).get(f'/api/frontend/tours/{tour.pk}/claim/').json()['trainerId'] == helper.pk
+    pk = submitted(tour, helper)
+    assert ClaimSubmission.objects.get(pk=pk).trainer_name

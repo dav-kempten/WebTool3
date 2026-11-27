@@ -14,10 +14,65 @@
     @let d = defaults()!;
     @let c = claim()!;
     <div class="avk-claim">
-      <p class="avk-claim-muted">
-        <strong>{{ d.reference }}</strong> · {{ d.title }} · {{ d.begin }} – {{ d.end }} ·
-        {{ isCourse() ? 'Kurs' : 'Tourenbetrieb' }}. Alles ist korrigierbar; gespeichert wird erst beim Einreichen.
-      </p>
+      @if (isBlank()) {
+        <p class="avk-claim-muted">
+          Blanko-Formular für eine Veranstaltung, die nicht im WebTool steht. Gespeichert wird erst beim Einreichen.
+        </p>
+
+        <!-- Die Veranstaltung, die sonst aus Tour oder Kurs käme -->
+        <section>
+          <h3>Veranstaltung</h3>
+          <div class="avk-claim-grid">
+            <label class="avk-claim-field">
+              <span>Art</span>
+              <p-select [options]="eventKinds" optionLabel="label" optionValue="value" [ngModel]="c.eventKind"
+                        (ngModelChange)="patch({ eventKind: $event })" appendTo="body" size="small" />
+            </label>
+            <label class="avk-claim-field avk-claim-span2">
+              <span>Veranstaltung</span>
+              <input pInputText pSize="small" maxlength="200" [ngModel]="c.eventTitle"
+                     (ngModelChange)="patch({ eventTitle: $event })" placeholder="z. B. Kletterkurs für die Jugend" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Buchungscode (falls vorhanden)</span>
+              <input pInputText pSize="small" maxlength="20" [ngModel]="c.eventReference"
+                     (ngModelChange)="patch({ eventReference: $event })" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Ort</span>
+              <input pInputText pSize="small" maxlength="100" [ngModel]="c.eventPlace"
+                     (ngModelChange)="patch({ eventPlace: $event })" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Beginn</span>
+              <input pInputText pSize="small" type="date" [ngModel]="c.eventBegin"
+                     (ngModelChange)="patch({ eventBegin: $event || null })" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Ende</span>
+              <input pInputText pSize="small" type="date" [ngModel]="c.eventEnd"
+                     (ngModelChange)="patch({ eventEnd: $event || null })" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Anzahl Leiter</span>
+              <p-inputnumber [ngModel]="c.leaders" (ngModelChange)="patch({ leaders: $event ?? 1 })"
+                             [min]="1" [max]="30" size="small" />
+            </label>
+            @if (replaceOptions().length > 1) {
+              <label class="avk-claim-field avk-claim-span2">
+                <span>Korrektur?</span>
+                <p-select [options]="replaceOptions()" optionLabel="label" optionValue="value" [ngModel]="c.replaces"
+                          (ngModelChange)="patch({ replaces: $event })" appendTo="body" size="small" />
+              </label>
+            }
+          </div>
+        </section>
+      } @else {
+        <p class="avk-claim-muted">
+          <strong>{{ d.reference }}</strong> · {{ d.title }} · {{ d.begin }} – {{ d.end }} ·
+          {{ isCourse() ? 'Kurs' : 'Tourenbetrieb' }}. Alles ist korrigierbar; gespeichert wird erst beim Einreichen.
+        </p>
+      }
 
       <!-- Person und Konto -->
       <section>
@@ -251,7 +306,10 @@
               </label>
             </div>
             <p-button label="Code anfordern" icon="pi pi-envelope" [loading]="submitStep() === 'requesting'"
-                      [disabled]="!assured() || ibanInvalid()" (onClick)="requestCode()" />
+                      [disabled]="!assured() || ibanInvalid() || blankIncomplete()" (onClick)="requestCode()" />
+            @if (blankIncomplete()) {
+              <small class="avk-claim-muted">Zum Einreichen oben Veranstaltung und Beginn angeben.</small>
+            }
           }
           @if (submitError()) {
             <small class="avk-claim-error">{{ submitError() }}</small>
@@ -265,7 +323,7 @@
           <ul class="avk-claim-history">
             @for (s of submissions(); track s.id) {
               <li [class.avk-claim-superseded]="s.status === 'superseded'">
-                <span>{{ s.trainerName }}</span>
+                <span>{{ s.blank ? s.title : s.trainerName }}</span>
                 <span>Fassung {{ s.version }}</span>
                 <span>{{ s.confirmed | date: 'dd.MM.yyyy HH:mm' }}</span>
                 <span class="avk-claim-amount">{{ euro(s.total) }}</span>

@@ -35,6 +35,11 @@ interface TourRow extends TourSummary {
   foreign: boolean;
 }
 
+/** Leitung oder Team -- beide bearbeiten den Termin. */
+function leads(guideId: number | undefined, item: { guideId: number; teamIds?: number[] }): boolean {
+  return guideId != null && (item.guideId === guideId || (item.teamIds ?? []).includes(guideId));
+}
+
 @Component({
   selector: 'avk-tour-list',
   standalone: true,
@@ -113,7 +118,7 @@ export class TourList implements OnInit {
           guide: name ? `${name.firstName} ${name.lastName}` : '',
           // Only trainers get the own/foreign split; for everyone else the
           // list stays a plain, uniformly styled list.
-          foreign: isGuide && perm.guideId !== t.guideId,
+          foreign: isGuide && !leads(perm.guideId, t),
         };
       });
 
@@ -161,7 +166,7 @@ export class TourList implements OnInit {
     const perm = this.permission();
     return (
       this.auth.isCoordinatorOrAbove() ||
-      perm.guideId === tour.guideId
+      leads(perm.guideId, tour)
     );
   }
 

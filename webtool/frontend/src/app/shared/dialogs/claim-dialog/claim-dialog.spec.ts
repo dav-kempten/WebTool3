@@ -54,6 +54,7 @@ const DEFAULTS: ClaimDefaults = {
 const SUBMISSION: ClaimSubmission = {
   id: 3,
   kind: 'course',
+  blank: false,
   eventId: 5,
   reference: 'GKS-701',
   title: 'Grundkurs Skitour',
@@ -86,11 +87,12 @@ const RESULT: ClaimResult = {
  * only `render` draws it; the logic tests run the component on an empty
  * template, as they never look at the DOM.
  */
-function setup(office = false, render = false, me = 7) {
+function setup(office = false, render = false, me = 7, kind = 'instructions', defaults = DEFAULTS) {
   const previews: ClaimInput[] = [];
   const downloads: ClaimInput[] = [];
   const codeRequests: ClaimInput[] = [];
   const confirms: string[] = [];
+  const filters: unknown[] = [];
   let confirmFails = false;
   TestBed.configureTestingModule({
     providers: [
@@ -102,7 +104,7 @@ function setup(office = false, render = false, me = 7) {
       {
         provide: ClaimService,
         useValue: {
-          defaults: () => of(structuredClone(DEFAULTS)),
+          defaults: () => of(structuredClone(defaults)),
           preview: (_kind: string, _id: number, input: ClaimInput) => {
             previews.push(input);
             return of(RESULT);
@@ -111,7 +113,10 @@ function setup(office = false, render = false, me = 7) {
             downloads.push(input);
             done?.();
           },
-          submissions: () => of([] as ClaimSubmission[]),
+          submissions: (filter: unknown) => {
+            filters.push(filter);
+            return of([] as ClaimSubmission[]);
+          },
           requestCode: (_kind: string, _id: number, input: ClaimInput) => {
             codeRequests.push(input);
             return of({ id: 3, email: 'a***@example.org', minutes: 15 });
@@ -130,7 +135,7 @@ function setup(office = false, render = false, me = 7) {
     TestBed.overrideComponent(ClaimDialog, { set: { template: '', imports: [] } });
   }
   const fixture = TestBed.createComponent(ClaimDialog);
-  fixture.componentRef.setInput('kind', 'instructions');
+  fixture.componentRef.setInput('kind', kind);
   fixture.componentRef.setInput('eventId', 5);
   fixture.componentRef.setInput('visible', true);
   fixture.detectChanges();
@@ -142,6 +147,7 @@ function setup(office = false, render = false, me = 7) {
     codeRequests,
     confirms,
     failConfirm: () => (confirmFails = true),
+    filters,
   };
 }
 
@@ -284,5 +290,50 @@ describe('ClaimDialog', () => {
     expect(dialog.submitStep()).toBe('idle');
     expect(dialog.codeSent()).toBeNull();
     expect(dialog.submitError()).toContain('neuen Code');
+  });
+
+  describe('blank form', () => {
+    const BLANK: ClaimDefaults = {
+      ...DEFAULTS,
+      kind: 'tour',
+      blank: true,
+      reference: '',
+      title: '',
+      trainers: [DEFAULTS.trainers[0]],
+      days: [],
+      nights: [],
+      carKm: 0,
+      replaceable: [
+        { id: 4, title: 'Kletterkurs', reference: '', version: 1, confirmed: '2027-04-01', total: '30.00' },
+      ],
+    };
+
+    it('asks for the event itself and switches the rates with its kind', () => {
+      const { dialog, filters } = setup(false, false, 7, 'blank', BLANK);
+      expect(dialog.isBlank()).toBe(true);
+      expect(dialog.claim()).toMatchObject({ eventKind: 'tour', eventTitle: '', leaders: 1, replaces: null });
+      expect(dialog.isCourse()).toBe(false);
+      dialog.patch({ eventKind: 'course' });
+      expect(dialog.isCourse()).toBe(true);
+      expect(filters).toEqual([{ blank: true }]);
+    });
+
+    it('submits only with a title and a begin', () => {
+      const { dialog, codeRequests } = setup(false, false, 7, 'blank', BLANK);
+      dialog.assured.set(true);
+      expect(dialog.blankIncomplete()).toBe(true);
+      dialog.requestCode();
+      expect(codeRequests).toHaveLength(0);
+
+      dialog.patch({ eventTitle: 'Kletterkurs', eventBegin: '2027-02-01' });
+      expect(dialog.blankIncomplete()).toBe(false);
+      dialog.requestCode();
+      expect(codeRequests[0]).toMatchObject({ eventTitle: 'Kletterkurs', eventBegin: '2027-02-01' });
+    });
+
+    it('offers earlier blank claims for a correction', () => {
+      const { dialog } = setup(false, false, 7, 'blank', BLANK);
+      expect(dialog.replaceOptions().map((o) => o.value)).toEqual([null, 4]);
+    });
   });
 });

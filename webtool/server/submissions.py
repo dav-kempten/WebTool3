@@ -35,8 +35,8 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
-from server import claims, features
-from server.models import ClaimSubmission
+from server import claims, features, printouts
+from server.models import ClaimSubmission, Guide
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +89,14 @@ def request_code(request, activity, kind):
 
     serializer = claims.ClaimInputSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    data = dict(serializer.validated_data, trainerId=guide.pk)
+    event = event_of(activity, kind)
+    return send_code(request, guide, kind, dict(serializer.validated_data), activity=activity,
+                     reference=str(event.reference), title=event.title)
+
+
+def send_code(request, guide, kind, data, activity=None, reference='', title='', blank=False, series=None):
+    """Legt die wartende Einreichung an und mailt den Code an die hinterlegte Adresse."""
+    data = dict(data, trainerId=guide.pk)
     if not data['name'].strip():
         raise ValidationError({'name': 'Bitte den Namen angeben.'})
 
@@ -103,14 +110,15 @@ def request_code(request, activity, kind):
         return Response({'detail': 'Zu viele Codes in der letzten Stunde. Bitte später noch einmal versuchen.'},
                         status=status.HTTP_429_TOO_MANY_REQUESTS)
 
-    event = event_of(activity, kind)
     code = '{:06d}'.format(secrets.randbelow(10 ** 6))
     submission = ClaimSubmission.objects.create(
         kind=kind,
-        tour=activity if kind == 'tour' else None,
-        instruction=activity if kind == 'course' else None,
-        reference=str(event.reference),
-        title=event.title[:200],
+        tour=activity if activity is not None and kind == 'tour' else None,
+        instruction=activity if activity is not None and kind == 'course' else None,
+        blank=blank,
+        series=series,
+        reference=reference[:20],
+        title=title[:200],
         guide=guide,
         trainer_name=data['name'].strip()[:100],
         data=json.loads(json.dumps(data, cls=DjangoJSONEncoder)),
@@ -121,12 +129,12 @@ def request_code(request, activity, kind):
     )
 
     message = EmailMessage(
-        subject='{} Code {} für deine Abrechnung {}'.format(settings.CLAIM_SUBJECT_PREFIX, code, event.reference),
+        subject='{} Code {} für deine Abrechnung {}'.format(settings.CLAIM_SUBJECT_PREFIX, code, reference or title),
         body='\n'.join([
             'Hallo {},'.format(guide.user.first_name or submission.trainer_name),
             '',
             'mit diesem Code reichst du deine Abrechnung für {} "{}" ({}) ein:'.format(
-                event.reference, event.title, euro(submission.total)),
+                reference or '-', title, euro(submission.total)),
             '',
             '    {}'.format(code),
             '',
@@ -152,6 +160,135 @@ def request_code(request, activity, kind):
         {'id': submission.pk, 'email': mask(email), 'expires': submission.code_expires, 'minutes': CODE_MINUTES},
         status=status.HTTP_201_CREATED,
     )
+
+
+# --- Blanko-Formular: ohne Veranstaltung im WebTool ---------------------------------
+
+class BlankClaimSerializer(claims.ClaimInputSerializer):
+    """Die Angaben des Dialogs plus das, was sonst aus Tour oder Kurs käme."""
+
+    eventKind = serializers.ChoiceField(choices=['tour', 'course'], default='tour')
+    eventTitle = serializers.CharField(max_length=200, allow_blank=True, default='')
+    eventReference = serializers.CharField(max_length=20, allow_blank=True, default='')
+    eventPlace = serializers.CharField(max_length=100, allow_blank=True, default='')
+    eventBegin = serializers.DateField(allow_null=True, required=False, default=None)
+    eventEnd = serializers.DateField(allow_null=True, required=False, default=None)
+    leaders = serializers.IntegerField(min_value=1, max_value=30, default=1)
+    # Eine frühere eigene Blanko-Abrechnung, die diese korrigiert.
+    replaces = serializers.IntegerField(allow_null=True, required=False, default=None)
+
+
+def blank_info(data):
+    """Die Angaben zur Veranstaltung für das PDF, wie sie ``claims.defaults()`` sonst liefert."""
+    begin = data.get('eventBegin')
+    end = data.get('eventEnd') or begin
+    return dict(
+        title=data.get('eventTitle') or '',
+        reference=data.get('eventReference') or '',
+        place=data.get('eventPlace') or '',
+        begin=claims.moment(begin, None) if begin else '',
+        end=claims.moment(end, None) if end else '',
+        leaders=data.get('leaders') or 1,
+    )
+
+
+def own_guide(user):
+    return Guide.objects.filter(user=user).select_related('user').first()
+
+
+def blank_defaults(user):
+    guide = own_guide(user)
+    trainer = claims.trainer_data(guide) if guide else None
+    earlier = ClaimSubmission.objects.filter(guide=guide, blank=True, status=ClaimSubmission.SUBMITTED) \
+        if guide else ClaimSubmission.objects.none()
+    return dict(
+        kind='tour',
+        blank=True,
+        reference='', title='', date='', place='', begin='', end='',
+        leaders=1,
+        trainers=[trainer] if trainer else [],
+        trainerId=trainer['id'] if trainer else None,
+        name=trainer['name'] if trainer else (user.get_full_name() or ''),
+        phone=trainer['phone'] if trainer else '',
+        memberId=trainer['memberId'] if trainer else '',
+        qualification=trainer['qualification'] if trainer else '',
+        level=trainer['level'] if trainer else 1,
+        days=[], nights=[], carKm=0, shuttle=False, participants=None,
+        invoiceDate=datetime.date.today().isoformat(),
+        rates=claims.rates(),
+        # Was eine Korrektur ersetzen kann: die jeweils neueste Fassung.
+        replaceable=[
+            dict(id=s.pk, title=s.title, reference=s.reference, version=s.version,
+                 confirmed=s.confirmed, total=str(s.total))
+            for s in earlier.defer('pdf')
+        ],
+    )
+
+
+def blank_respond(request):
+    """
+    /api/frontend/claims/blank/: GET die Vorbelegung (nur die Person), POST die
+    Rechnung als JSON für die Vorschau oder, mit "Accept: application/pdf", als PDF.
+    Offen für Trainer und Geschäftsstelle.
+    """
+    refuse_while_switched_off()
+    guide = own_guide(request.user)
+    if guide is None and not request.user.is_staff:
+        raise PermissionDenied('Das Blanko-Formular ist für Trainer und die Geschäftsstelle.')
+
+    if request.method == 'GET':
+        response = Response(blank_defaults(request.user))
+        response['Cache-Control'] = 'no-store'
+        return response
+
+    serializer = BlankClaimSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = dict(serializer.validated_data)
+    if guide is not None and not request.user.is_staff:
+        data['trainerId'] = guide.pk
+    kind = data['eventKind']
+
+    if getattr(request.accepted_renderer, 'format', None) != 'pdf':
+        return Response(claims.claim_json(claims.compute(dict(data, kind=kind))))
+
+    pdf = claims.claim_pdf(kind, data, blank_info(data))
+    if pdf is None:
+        return Response({'detail': 'Die Abrechnung konnte nicht erzeugt werden (LaTeX fehlt oder ist fehlgeschlagen).'},
+                        status=status.HTTP_503_SERVICE_UNAVAILABLE)
+    response = HttpResponse(pdf, content_type='application/pdf')
+    response['Content-Disposition'] = 'attachment; filename="Abrechnung_{}_{}.pdf"'.format(
+        (data.get('eventReference') or 'Blanko').replace('"', ''), datetime.date.today().isoformat())
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+def request_blank_code(request):
+    """POST /api/frontend/claims/blank/submit/: wie request_code, nur ohne Veranstaltung im WebTool."""
+    refuse_while_switched_off()
+    guide = own_guide(request.user)
+    if guide is None:
+        raise PermissionDenied('Einreichen kann nur, wer als Trainer im WebTool steht.')
+
+    serializer = BlankClaimSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = dict(serializer.validated_data)
+    if not data['eventTitle'].strip():
+        raise ValidationError({'eventTitle': 'Bitte die Veranstaltung angeben.'})
+    if data.get('eventBegin') is None:
+        raise ValidationError({'eventBegin': 'Bitte angeben, wann die Veranstaltung begann.'})
+
+    series = None
+    if data.get('replaces'):
+        previous = ClaimSubmission.objects.filter(
+            pk=data['replaces'], guide=guide, blank=True,
+        ).exclude(status=ClaimSubmission.PENDING).first()
+        if previous is None:
+            raise ValidationError({'replaces': 'Diese Abrechnung gibt es nicht oder sie ist nicht deine.'})
+        series = previous.series or previous.pk
+
+    return send_code(request, guide, data['eventKind'], data,
+                     reference=data['eventReference'].strip(), title=data['eventTitle'].strip(),
+                     blank=True, series=series)
 
 
 # --- 2. Bestätigen --------------------------------------------------------------
@@ -187,19 +324,31 @@ def confirm(request, submission):
             ' Noch {} Versuch{}.'.format(left, 'e' if left != 1 else '') if left else
             ' Bitte einen neuen Code anfordern.')]})
 
-    activity = activity_of(submission)
-    if activity is None:
-        raise ValidationError({'detail': 'Die Veranstaltung gibt es nicht mehr.'})
-
-    serializer = claims.ClaimInputSerializer(data=submission.data)
-    serializer.is_valid(raise_exception=True)
-    data = dict(serializer.validated_data)
+    if submission.blank:
+        serializer = BlankClaimSerializer(data=submission.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        info = blank_info(data)
+    else:
+        activity = activity_of(submission)
+        if activity is None:
+            raise ValidationError({'detail': 'Die Veranstaltung gibt es nicht mehr.'})
+        serializer = claims.ClaimInputSerializer(data=submission.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        info = claims.defaults(activity, submission.kind, request.user)
 
     with transaction.atomic():
-        siblings = ClaimSubmission.objects.select_for_update().filter(
-            guide=submission.guide, kind=submission.kind,
-            tour=submission.tour, instruction=submission.instruction,
-        ).exclude(pk=submission.pk).exclude(status=ClaimSubmission.PENDING)
+        if submission.blank:
+            # Blanko: Fassungen derselben Reihe, die der Trainer beim Korrigieren gewählt hat.
+            siblings = ClaimSubmission.objects.select_for_update().filter(
+                guide=submission.guide, blank=True, series=submission.series or 0)
+        else:
+            siblings = ClaimSubmission.objects.select_for_update().filter(
+                guide=submission.guide, kind=submission.kind, blank=False,
+                tour=submission.tour, instruction=submission.instruction,
+            )
+        siblings = siblings.exclude(pk=submission.pk).exclude(status=ClaimSubmission.PENDING)
         # Gesperrt, damit zwei gleichzeitige Bestätigungen nicht dieselbe Fassung bekommen.
         earlier = list(siblings)
         current = [s for s in earlier if s.status == ClaimSubmission.SUBMITTED]
@@ -209,8 +358,7 @@ def confirm(request, submission):
         submission.confirmed = timezone.now()
         submission.confirmed_from = client_address(request)
         note = submitted_note(submission, previous)
-        pdf = claims.claim_pdf(activity, submission.kind, data,
-                               claims.defaults(activity, submission.kind, request.user), note)
+        pdf = claims.claim_pdf(submission.kind, data, info, note)
         if pdf is None:
             # Der Code bleibt gültig: am Trainer liegt es nicht.
             transaction.set_rollback(True)
@@ -221,6 +369,8 @@ def confirm(request, submission):
         submission.sha256 = hashlib.sha256(pdf).hexdigest()
         submission.status = ClaimSubmission.SUBMITTED
         submission.code_hash = ''
+        if submission.blank and not submission.series:
+            submission.series = submission.pk
         submission.save()
         ClaimSubmission.objects.filter(pk__in=[s.pk for s in current]).update(status=ClaimSubmission.SUPERSEDED)
 
@@ -230,7 +380,7 @@ def confirm(request, submission):
 
 def filename(submission):
     return 'Abrechnung_{}_{}_Fassung{}.pdf'.format(
-        submission.reference, submission.trainer_name.replace(' ', '-'), submission.version)
+        submission.reference or 'Blanko', submission.trainer_name.replace(' ', '-'), submission.version)
 
 
 def send_submitted(submission, previous):
@@ -312,7 +462,7 @@ class SubmissionSerializer(serializers.ModelSerializer):
     class Meta:
         model = ClaimSubmission
         fields = (
-            'id', 'kind', 'eventId', 'reference', 'title', 'trainerId', 'trainerName',
+            'id', 'kind', 'blank', 'eventId', 'reference', 'title', 'trainerId', 'trainerName',
             'version', 'status', 'total', 'confirmed', 'sha256',
             'approved', 'approvedBy', 'paid', 'paidBy',
         )
@@ -336,7 +486,7 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """
     /api/frontend/claims/: Trainer sehen ihre eigenen eingereichten Abrechnungen,
     die Geschäftsstelle alle. Filter: ``?tour=<id>``, ``?instruction=<id>``,
-    ``?open=1`` (eingereicht und noch nicht ausgezahlt).
+    ``?open=1`` (eingereicht und noch nicht ausgezahlt), ``?blank=1`` (Blanko-Formulare).
     """
 
     permission_classes = (permissions.IsAuthenticated, )
@@ -359,6 +509,8 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             queryset = queryset.filter(tour_id=params['tour'])
         if params.get('instruction'):
             queryset = queryset.filter(instruction_id=params['instruction'])
+        if params.get('blank'):
+            queryset = queryset.filter(blank=True)
         if params.get('open'):
             queryset = queryset.filter(status=ClaimSubmission.SUBMITTED, paid__isnull=True)
         return queryset
@@ -373,6 +525,15 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         response = super().list(request, *args, **kwargs)
         response['Cache-Control'] = 'no-store'
         return response
+
+    @action(detail=False, methods=['get', 'post'], url_path='blank', renderer_classes=printouts.RENDERERS)
+    def blank(self, request):
+        """Das Blanko-Formular: Vorbelegung, Vorschau, PDF (blank_respond)."""
+        return blank_respond(request)
+
+    @action(detail=False, methods=['post'], url_path='blank/submit')
+    def blank_submit(self, request):
+        return request_blank_code(request)
 
     @action(detail=True, methods=['post'])
     def confirm(self, request, pk=None):

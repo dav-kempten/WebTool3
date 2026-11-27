@@ -52,6 +52,8 @@ export interface InstructionSummary {
   startDate: string;
   endDate: string | null;
   guideId: number;
+  /** Das Team zählt beim Bearbeiten und Abrechnen wie die Leitung. */
+  teamIds: number[];
   guide: string;
   ladiesOnly: boolean;
   winter: boolean;

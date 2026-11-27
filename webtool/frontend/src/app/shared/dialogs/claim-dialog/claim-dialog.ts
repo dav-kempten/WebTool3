@@ -96,7 +96,28 @@ export class ClaimDialog {
     return trainerId != null && trainerId === this.auth.permission().guideId;
   });
 
-  readonly isCourse = computed(() => this.defaults()?.kind === 'course');
+  /** Blanko-Formular: keine Veranstaltung im WebTool, Art und Zeitraum trägt man selbst ein. */
+  readonly isBlank = computed(() => this.kind() === 'blank');
+  readonly isCourse = computed(() =>
+    this.isBlank() ? this.claim()?.eventKind === 'course' : this.defaults()?.kind === 'course',
+  );
+  /** Ohne Veranstaltung und Beginn lässt sich ein Blanko-Formular nicht einreichen (als PDF schon). */
+  readonly blankIncomplete = computed(() => {
+    const claim = this.claim();
+    return this.isBlank() && (!claim?.eventTitle?.trim() || !claim?.eventBegin);
+  });
+  readonly eventKinds = [
+    { value: 'tour', label: 'Tour' },
+    { value: 'course', label: 'Kurs' },
+  ];
+  /** Frühere eigene Blanko-Abrechnungen, die eine Korrektur ersetzen kann. */
+  readonly replaceOptions = computed(() => [
+    { value: null, label: 'Neue Abrechnung' },
+    ...(this.defaults()?.replaceable ?? []).map((r) => ({
+      value: r.id,
+      label: `Korrektur von: ${r.reference ? r.reference + ' ' : ''}${r.title} (Fassung ${r.version})`,
+    })),
+  ]);
   /** Die Geschäftsstelle rechnet für jede Person der Leitung ab, Trainer nur für sich. */
   readonly canChooseTrainer = computed(
     () => this.auth.isOfficeOrAbove() && (this.defaults()?.trainers.length ?? 0) > 1,
@@ -274,7 +295,8 @@ export class ClaimDialog {
 
   private loadSubmissions(): void {
     const id = this.eventId();
-    const filter = this.kind() === 'tours' ? { tour: id } : { instruction: id };
+    const kind = this.kind();
+    const filter = kind === 'blank' ? { blank: true } : kind === 'tours' ? { tour: id } : { instruction: id };
     this.claims.submissions(filter).subscribe({
       next: (list) => this.submissions.set(list),
       error: () => this.submissions.set([]),
@@ -292,7 +314,13 @@ export class ClaimDialog {
   /** Schritt 1: Code an die hinterlegte Adresse; auch für "Neuen Code". */
   requestCode(): void {
     const claim = this.claim();
-    if (!claim || !this.canSubmit() || this.ibanInvalid() || this.submitStep() === 'requesting') {
+    if (
+      !claim ||
+      !this.canSubmit() ||
+      this.ibanInvalid() ||
+      this.blankIncomplete() ||
+      this.submitStep() === 'requesting'
+    ) {
       return;
     }
     if (this.submitStep() === 'idle' && !this.assured()) {

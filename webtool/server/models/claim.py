@@ -35,6 +35,11 @@ class ClaimSubmission(models.Model):
         related_name='claim_submissions', verbose_name='Kurs',
     )
     kind = models.CharField('Art', max_length=6, choices=(('tour', 'Tour'), ('course', 'Kurs')))
+    # Blanko-Formular: keine Veranstaltung im WebTool, die Angaben stehen in `data`.
+    # Ihre Fassungen hängen über `series` zusammen (die Id der ersten Fassung),
+    # weil es keine Tour und keinen Kurs gibt, an dem sie sich erkennen ließen.
+    blank = models.BooleanField('Blanko', default=False)
+    series = models.PositiveIntegerField('Reihe', null=True, blank=True)
     reference = models.CharField('Buchungscode', max_length=20)
     title = models.CharField('Veranstaltung', max_length=200)
 

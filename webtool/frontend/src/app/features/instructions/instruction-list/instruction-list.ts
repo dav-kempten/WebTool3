@@ -31,6 +31,11 @@ interface InstructionRow extends InstructionSummary {
   foreign: boolean;
 }
 
+/** Leitung oder Team -- beide bearbeiten den Termin. */
+function leads(guideId: number | undefined, item: { guideId: number; teamIds?: number[] }): boolean {
+  return guideId != null && (item.guideId === guideId || (item.teamIds ?? []).includes(guideId));
+}
+
 @Component({
   selector: 'avk-instruction-list',
   standalone: true,
@@ -109,7 +114,7 @@ export class InstructionList implements OnInit {
           guide: name ? `${name.firstName} ${name.lastName}` : '',
           // Only trainers get the own/foreign split; for everyone else the
           // list stays a plain, uniformly styled list.
-          foreign: isGuide && perm.guideId !== t.guideId,
+          foreign: isGuide && !leads(perm.guideId, t),
         };
       });
 
@@ -157,7 +162,7 @@ export class InstructionList implements OnInit {
     const perm = this.permission();
     return (
       this.auth.isCoordinatorOrAbove() ||
-      perm.guideId === row.guideId
+      leads(perm.guideId, row)
     );
   }
 

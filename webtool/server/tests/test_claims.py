@@ -299,7 +299,7 @@ def test_pdf_source_follows_the_form(course):
     data = claim_input(course)
     claim = claims.compute(dict(data, kind='course'))
     info = claims.defaults(course, 'course', course.guide.user)
-    source = claims.claim_document(claims.claim_source(course, 'course', data, claim, info), course.instruction.reference)
+    source = claims.claim_document(claims.claim_source('course', data, claim, info), course.instruction.reference)
     for text in ('Kurs, Kategorie IV (TB, BGF)', 'Trainerin Muster', 'Weg 1, 87435 Kempten', '\\claimBlank',
                  'Kat. IV bis 3 Std.', 'Leiter als Mitfahrer', 'Kempten – Oberstdorf', 'Parken \\& Maut',
                  '32,50 €', 'lt. Mitgliederverwaltung', '3.300 €', '\\claimSignature', str(course.instruction.reference)):
@@ -310,7 +310,7 @@ def test_pdf_source_prints_a_given_iban_instead_of_the_blank(course):
     data = claim_input(course, iban='DE02 1203 0000 0000 2020 51', bank='Sparkasse Allgäu')
     claim = claims.compute(dict(data, kind='course'))
     info = claims.defaults(course, 'course', course.guide.user)
-    source = claims.claim_source(course, 'course', data, claim, info)
+    source = claims.claim_source('course', data, claim, info)
     assert 'IBAN: DE02 1203 0000 0000 2020 51' in source
     assert 'Mitgliederverwaltung' not in source
 

@@ -57,6 +57,20 @@
         </p-card>
       </button>
     }
+
+    @if (canBlankClaim()) {
+      <button type="button" class="avk-tile avk-tile-action" (click)="showBlankClaim.set(true)">
+        <p-card>
+          <div class="avk-tile-body">
+            <i class="pi pi-calculator"></i>
+            <div>
+              <h2>Abrechnung (Blanko)</h2>
+              <p>Für eine Veranstaltung, die nicht im WebTool steht.</p>
+            </div>
+          </div>
+        </p-card>
+      </button>
+    }
   </div>
 
   @if (showMyEvents()) {
@@ -121,3 +135,6 @@
 <avk-tour-create-dialog [(visible)]="showCreateTour" />
 <avk-instruction-create-dialog [(visible)]="showCreateInstruction" />
 <avk-session-create-dialog [(visible)]="showCreateSession" />
+@if (canBlankClaim()) {
+  <avk-claim-dialog kind="blank" [eventId]="0" [(visible)]="showBlankClaim" />
+}

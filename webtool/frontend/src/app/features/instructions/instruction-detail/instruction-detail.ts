@@ -182,9 +182,12 @@ export class InstructionDetail {
   });
 
   private readonly permission = this.auth.permission;
-  readonly isOwner = computed(
-    () => this.permission().guideId === this.instruction()?.guideId,
-  );
+  /** Leitung oder Team: beide bearbeiten den Kurs, solange er "In Arbeit" ist. */
+  readonly isOwner = computed(() => {
+    const me = this.permission().guideId;
+    const course = this.instruction();
+    return me != null && !!course && (course.guideId === me || course.teamIds.includes(me));
+  });
   readonly canView = computed(
     () => this.auth.isCoordinatorOrAbove() || (this.auth.isGuideOnly() && this.isOwner()),
   );
@@ -204,9 +207,7 @@ export class InstructionDetail {
     if (!this.features.isEnabled(FeatureKey.claim)) {
       return false;
     }
-    const item = this.instruction();
-    const me = this.auth.permission().guideId;
-    return this.isOffice() || this.isOwner() || (!!item && me != null && item.teamIds.includes(me));
+    return this.isOffice() || this.isOwner();
   });
   readonly showClaim = signal(false);
 

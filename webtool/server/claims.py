@@ -387,8 +387,14 @@ def defaults(activity, kind, user):
         shuttle=shuttle,
         participants=getattr(activity, 'cur_quantity', None) or None,
         invoiceDate=datetime.date.today().isoformat(),
-        rates=dict(
-            tour=dict(short=str(TOUR_SHORT), long=str(TOUR_LONG)),
+        rates=rates(),
+    )
+
+
+def rates():
+    """Die Sätze für die Anzeige im Dialog."""
+    return dict(
+        tour=dict(short=str(TOUR_SHORT), long=str(TOUR_LONG)),
             course={str(level): [str(r) for r in rates] for level, rates in COURSE_RATES.items()},
             levels={str(level): name for level, name in LEVEL_NAMES.items()},
             preliminary=str(PRELIMINARY),
@@ -397,8 +403,7 @@ def defaults(activity, kind, user):
             kmCar=str(KM_CAR),
             kmBike=str(KM_BIKE),
             kmPassenger=str(KM_PASSENGER),
-            leitfaden=LEITFADEN,
-        ),
+        leitfaden=LEITFADEN,
     )
 
 
@@ -513,10 +518,11 @@ DECLARATION = (
 )
 
 
-def claim_source(activity, kind, data, claim, info, submitted=None):
+def claim_source(kind, data, claim, info, submitted=None):
     """
     Der Inhalt des PDFs in TeX, im Aufbau des Formulars "Abrechnung". ``info``
-    sind die Angaben zur Veranstaltung aus ``defaults()`` (Ort, Beginn, Ende, Leiter).
+    sind die Angaben zur Veranstaltung (Titel, Buchungscode, Ort, Beginn, Ende,
+    Leiter): aus ``defaults()`` oder beim Blanko-Formular aus den Eingaben.
 
     ``submitted`` ist der Vermerk einer eingereichten Fassung (server/submissions.py):
     Er steht dann statt der Unterschrift, und statt leerer Linien zum Ausfüllen
@@ -527,18 +533,17 @@ def claim_source(activity, kind, data, claim, info, submitted=None):
             return value_or_blank(value)
         return tex(value) if value not in (None, '') else '--'
 
-    event = activity.tour if kind == 'tour' else activity.instruction
     art = 'Tourenbetrieb' if kind == 'tour' else f'Kurs, Kategorie {LEVEL_NAMES[claim.level]}'
     days = data.get('days', [])
 
     head = '\n'.join([
-        f'\\claimPair{{Name}}{{{field(data.get("name"))}}}{{Veranstaltung}}{{{tex(event.title)}}}',
+        f'\\claimPair{{Name}}{{{field(data.get("name"))}}}{{Veranstaltung}}{{{field(info.get("title"))}}}',
         f'\\claimPair{{Anschrift}}{{{field(", ".join(l.strip() for l in (data.get("address") or "").splitlines() if l.strip()))}}}'
-        f'{{Buchungscode}}{{{tex(event.reference)}}}',
+        f'{{Buchungscode}}{{{field(info.get("reference"))}}}',
         f'\\claimPair{{Telefon}}{{{field(data.get("phone"))}}}{{Ort}}{{{field(info.get("place"))}}}',
         f'\\claimPair{{Mitgliedsnummer}}{{{field(data.get("memberId"))}}}{{Land}}{{{field(data.get("country"))}}}',
-        f'\\claimPair{{Qualifikation}}{{{field(data.get("qualification"))}}}{{Beginn}}{{{tex(info.get("begin"))}}}',
-        f'\\claimPair{{Art}}{{{tex(art)}}}{{Ende}}{{{tex(info.get("end"))}}}',
+        f'\\claimPair{{Qualifikation}}{{{field(data.get("qualification"))}}}{{Beginn}}{{{field(info.get("begin"))}}}',
+        f'\\claimPair{{Art}}{{{tex(art)}}}{{Ende}}{{{field(info.get("end"))}}}',
         f'\\claimPair{{Teilnehmer}}{{{field(data.get("participants"))}}}'
         f'{{Tage / Leiter}}{{{tex(len(days))} / {tex(info.get("leaders"))}}}',
     ])
@@ -598,12 +603,12 @@ def claim_document(content, reference):
     return template('claim.tex').replace('%%Footer%%', tex(footer)).replace('%%Content%%', content)
 
 
-def claim_pdf(activity, kind, data, info, submitted=None):
+def claim_pdf(kind, data, info, submitted=None):
     from server.printouts import render_pdf
 
     claim = compute(dict(data, kind=kind))
-    event = activity.tour if kind == 'tour' else activity.instruction
-    return render_pdf(claim_document(claim_source(activity, kind, data, claim, info, submitted), event.reference))
+    label = info.get('reference') or info.get('title') or 'Blanko'
+    return render_pdf(claim_document(claim_source(kind, data, claim, info, submitted), label))
 
 
 # --- Schnittstelle --------------------------------------------------------------
@@ -645,7 +650,7 @@ def respond(request, activity, kind):
     if getattr(request.accepted_renderer, 'format', None) != 'pdf':
         return Response(claim_json(compute(dict(data, kind=kind))))
 
-    pdf = claim_pdf(activity, kind, data, defaults(activity, kind, request.user))
+    pdf = claim_pdf(kind, data, defaults(activity, kind, request.user))
     if pdf is None:
         return JsonResponse(
             {'detail': 'Die Abrechnung konnte nicht erzeugt werden (LaTeX fehlt oder ist fehlgeschlagen).'},

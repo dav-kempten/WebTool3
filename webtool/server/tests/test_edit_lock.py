@@ -206,3 +206,57 @@ def test_after_reopening_the_leader_may_edit_again(api, kind, item, leader, help
     body = body_with_helper(api, kind, item, helper)
     response = client.put(f'{KINDS[kind]}{item.pk}/', body, format='json')
     assert response.status_code == 200, response.content
+
+
+# --- Das Team zählt wie die Leitung (Touren und Kurse) ------------------------
+
+@pytest.fixture(params=['tour', 'course'])
+def event_kind(request):
+    return request.param
+
+
+@pytest.fixture
+def team_event(event_kind, request, helper):
+    item = request.getfixturevalue(event_kind)
+    item.team.add(helper)
+    return item
+
+
+def test_team_members_edit_while_in_arbeit(api, event_kind, team_event, helper):
+    body = api.get(f'{KINDS[event_kind]}{team_event.pk}/').json()
+    other = make_guide('zweiter')
+    body['teamIds'] = [helper.pk, other.pk]
+    response = client_for(helper).put(f'{KINDS[event_kind]}{team_event.pk}/', body, format='json')
+    assert response.status_code == 200, response.content
+    team_event.refresh_from_db()
+    assert set(team_event.team.all()) == {helper, other}
+
+
+@pytest.mark.parametrize('state_name', LOCKED)
+def test_team_members_are_locked_out_like_the_leader(api, event_kind, team_event, helper, state_name):
+    set_state(team_event, state_name)
+    body = api.get(f'{KINDS[event_kind]}{team_event.pk}/').json()
+    body['teamIds'] = []
+    response = client_for(helper).put(f'{KINDS[event_kind]}{team_event.pk}/', body, format='json')
+    assert response.status_code == 403, response.content
+
+
+def test_team_members_cannot_take_over_the_lead(api, event_kind, team_event, helper):
+    body = api.get(f'{KINDS[event_kind]}{team_event.pk}/').json()
+    body['guideId'] = helper.pk
+    response = client_for(helper).put(f'{KINDS[event_kind]}{team_event.pk}/', body, format='json')
+    assert response.status_code == 403, response.content
+    team_event.refresh_from_db()
+    assert team_event.guide.user.username == 'leiter'
+
+
+def test_team_members_reopen_a_ready_event(event_kind, team_event, helper):
+    set_state(team_event, 'Fertig')
+    response = client_for(helper).post(f'{KINDS[event_kind]}{team_event.pk}/reopen/', format='json')
+    assert response.status_code == 200, response.content
+
+
+def test_the_list_names_the_team(api, event_kind, team_event, helper):
+    rows = client_for(helper).get(KINDS[event_kind]).json()
+    row = next(r for r in rows if r['id'] == team_event.pk)
+    assert row['teamIds'] == [helper.pk]

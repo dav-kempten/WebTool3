@@ -21,8 +21,9 @@ class IsOwnerOrReadOnly(permissions.BasePermission):
 
     @staticmethod
     def owns(user, obj):
-        # Trainer leiten nur Sommer- und Winterkurse selbst.
-        return (obj.guide is not None and obj.guide.user == user
+        # Trainer leiten nur Sommer- und Winterkurse selbst; das Team zählt wie die Leitung.
+        lead = (obj.guide is not None and obj.guide.user == user) or obj.team.filter(user=user).exists()
+        return (lead
                 and bool(obj.topic.category.winter or obj.topic.category.summer))
 
     def has_permission(self, request, view):
@@ -66,7 +67,7 @@ class InstructionViewSet(mixins.CreateModelMixin, viewsets.GenericViewSet):
         # once at import time and went stale at the turn of the year.
         return Instruction.objects.filter(
             deprecated=False, instruction__season__in=Season.visible('frontend'),
-        )
+        ).prefetch_related('team')
 
     def get_serializer_class(self):
         if self.action == 'list':

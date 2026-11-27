@@ -18,6 +18,7 @@ import { RequirementPanel } from './requirement-panel/requirement-panel';
 import { SupportBox } from './support-box/support-box';
 import { BetaPanel } from './beta-panel/beta-panel';
 import { ClaimsPanel } from './claims-panel/claims-panel';
+import { ClaimDialog } from '../../shared/dialogs/claim-dialog/claim-dialog';
 import { FeatureKey, FeatureService } from '../../core/services/feature.service';
 
 interface DashboardTile {
@@ -55,6 +56,7 @@ const MY_EVENT_STATES: number[] = getStatesOfGroup(StatesGroup.Active);
     SupportBox,
     BetaPanel,
     ClaimsPanel,
+    ClaimDialog,
   ],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss',
@@ -88,9 +90,13 @@ export class Dashboard {
     () => this.auth.isOfficeOrAbove() && this.features.isEnabled(FeatureKey.claim),
   );
 
+  /** Das Blanko-Formular, für Abrechnungen ohne Veranstaltung im WebTool. */
+  readonly canBlankClaim = computed(() => this.canCreate() && this.features.isEnabled(FeatureKey.claim));
+
   readonly showCreateTour = signal(false);
   readonly showCreateInstruction = signal(false);
   readonly showCreateSession = signal(false);
+  readonly showBlankClaim = signal(false);
 
   /**
    * "Neuer Gruppentermin" für Gruppenleiter (nur ihre eigenen Gruppen) sowie
@@ -124,6 +130,7 @@ export class Dashboard {
       title: string;
       startDate: string;
       guideId: number;
+      teamIds?: number[];
       stateId: number;
     }>,
   ): MyEventRow[] {
@@ -133,7 +140,11 @@ export class Dashboard {
     }
     const stateMap = this.values.stateById();
     return summaries
-      .filter((s) => s.guideId === guideId && MY_EVENT_STATES.includes(s.stateId))
+      .filter(
+        (s) =>
+          (s.guideId === guideId || (s.teamIds ?? []).includes(guideId)) &&
+          MY_EVENT_STATES.includes(s.stateId),
+      )
       .sort((a, b) => a.startDate.localeCompare(b.startDate))
       .map((s) => ({
         id: s.id,
