@@ -14,7 +14,7 @@ from rest_framework.test import APIClient
 
 from server import claims, features
 from server.models import Guide, Qualification, QualificationGroup, UserQualification
-from server.tests.helpers import NEXT, day, post_course, post_tour, put
+from server.tests.helpers import NEXT, day, post_course, post_tour, put, state
 
 pytestmark = pytest.mark.django_db
 
@@ -146,6 +146,8 @@ def tour(api, seeded):
     event.source = 'Oberstdorf'
     event.save()
     tour.guide = make_guide('leiter')
+    # Abgerechnet wird erst, was durchgeführt oder verschoben ist.
+    tour.state = state('Durchgeführt')
     tour.save()
     tour.team.add(make_guide('helfer'))
     return tour
@@ -166,6 +168,7 @@ def course(api, seeded, course_topic):
     event.start_time, event.end_time = datetime.time(19), datetime.time(21, 30)
     event.save()
     course.guide = make_guide('trainerin')
+    course.state = state('Durchgeführt')
     course.save()
     qualify(course.guide, 'TBSHT', 'Trainer')
     return course
@@ -324,3 +327,25 @@ def test_claim_endpoint_returns_a_pdf(course):
     assert response.status_code == 200
     assert response['Content-Type'] == 'application/pdf'
     assert response.content.startswith(b'%PDF')
+
+
+# --- Erst nach der Veranstaltung ------------------------------------------------
+
+@pytest.mark.parametrize('state_name', ['In Arbeit', 'Fertig', 'Freigegeben', 'Veröffentlicht', 'Ausgefallen'])
+def test_no_claim_before_the_event_took_place(tour, state_name):
+    tour.state = state(state_name)
+    tour.save()
+    office = make_guide('buero', is_staff=True)
+    for guide in (tour.guide, office):
+        response = client_for(guide).get(f'/api/frontend/tours/{tour.pk}/claim/')
+        assert response.status_code == 403
+        assert 'Durchgeführt' in response.json()['detail']
+    response = client_for(tour.guide).post(f'/api/frontend/tours/{tour.pk}/claim/submit/', {'name': 'X'}, format='json')
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize('state_name', ['Durchgeführt', 'Verschoben'])
+def test_claims_once_done_or_moved(course, state_name):
+    course.state = state(state_name)
+    course.save()
+    assert client_for(course.guide).get(f'/api/frontend/instructions/{course.pk}/claim/').status_code == 200

@@ -168,6 +168,14 @@ export class TourDetail {
     }
     return this.isOffice() || this.isOwner();
   });
+  /**
+   * Abgerechnet wird erst, was durchgeführt oder verschoben ist -- maßgeblich ist der
+   * gespeicherte Status. Das Backend prüft dasselbe (claims.claimable).
+   */
+  readonly claimable = computed(() => {
+    const stateId = this.savedStateId() ?? this.tour()?.stateId;
+    return stateId === States.FINISHED || stateId === States.POSTPONED;
+  });
   readonly showClaim = signal(false);
 
   /**

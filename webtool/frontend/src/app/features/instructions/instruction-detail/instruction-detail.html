@@ -425,13 +425,21 @@
           pTooltip="Speichert und lädt den Kurs mit allen Angaben als PDF im Stil des Programmhefts – zum Abheften"
         />
         @if (canClaim()) {
-          <p-button
-            label="Abrechnung"
-            icon="pi pi-calculator"
-            severity="secondary"
-            (onClick)="openClaim()"
-            pTooltip="Speichert und erstellt die Abrechnung nach dem Abrechnungsleitfaden – korrigierbar, als PDF zum Unterschreiben"
-          />
+          <span
+            [pTooltip]="
+              claimable()
+                ? 'Erstellt die Abrechnung nach dem Abrechnungsleitfaden – korrigierbar, als PDF oder zum Einreichen'
+                : 'Abrechnen geht, sobald die Geschäftsstelle den Termin auf „Durchgeführt“ oder „Verschoben“ gesetzt hat'
+            "
+          >
+            <p-button
+              label="Abrechnung"
+              icon="pi pi-calculator"
+              severity="secondary"
+              [disabled]="!claimable()"
+              (onClick)="openClaim()"
+            />
+          </span>
         }
         @if (!isOwner()) {
           <span class="avk-spacer"></span>

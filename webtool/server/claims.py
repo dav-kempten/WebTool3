@@ -407,6 +407,15 @@ def rates():
     )
 
 
+NOT_CLAIMABLE = 'Abrechnen geht erst, wenn die Veranstaltung auf „Durchgeführt“ oder „Verschoben“ steht.'
+
+
+def claimable(activity):
+    """Abgerechnet wird erst, was stattgefunden hat oder verschoben wurde (State.done, State.moved)."""
+    state = activity.state
+    return state is not None and bool(state.done or state.moved)
+
+
 def may_claim(user, activity):
     """Abrechnen dürfen Leitung und Team der Veranstaltung sowie die Geschäftsstelle."""
     if not user.is_authenticated:
@@ -627,6 +636,8 @@ def respond(request, activity, kind):
 
     if not may_claim(request.user, activity):
         raise PermissionDenied('Abrechnen können nur Leitung und Team der Veranstaltung sowie die Geschäftsstelle.')
+    if not claimable(activity):
+        raise PermissionDenied(NOT_CLAIMABLE)
 
     if request.method == 'GET':
         response = Response(defaults(activity, kind, request.user))

@@ -86,6 +86,8 @@ def request_code(request, activity, kind):
     guide = next((g for g in claims.trainers_of(activity) if g.user_id == request.user.pk), None)
     if guide is None:
         raise PermissionDenied('Einreichen kann nur, wer die Veranstaltung leitet, und nur für sich selbst.')
+    if not claims.claimable(activity):
+        raise PermissionDenied(claims.NOT_CLAIMABLE)
 
     serializer = claims.ClaimInputSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -333,6 +335,8 @@ def confirm(request, submission):
         activity = activity_of(submission)
         if activity is None:
             raise ValidationError({'detail': 'Die Veranstaltung gibt es nicht mehr.'})
+        if not claims.claimable(activity):
+            raise ValidationError({'detail': claims.NOT_CLAIMABLE})
         serializer = claims.ClaimInputSerializer(data=submission.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)

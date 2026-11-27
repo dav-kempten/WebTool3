@@ -395,3 +395,13 @@ def test_team_members_claim_like_the_leader(tour, fake_pdf):
     assert client_for(helper).get(f'/api/frontend/tours/{tour.pk}/claim/').json()['trainerId'] == helper.pk
     pk = submitted(tour, helper)
     assert ClaimSubmission.objects.get(pk=pk).trainer_name
+
+
+def test_a_code_does_not_outlive_a_state_change(tour, fake_pdf):
+    from server.tests.helpers import state
+    pk, code = request_code(tour)
+    tour.state = state('In Arbeit')
+    tour.save()
+    response = confirm(tour.guide, pk, code)
+    assert response.status_code == 400
+    assert 'Durchgeführt' in response.json()['detail']
