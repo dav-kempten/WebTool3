@@ -58,6 +58,20 @@
       </button>
     }
 
+    @if (canCreateEvent()) {
+      <button type="button" class="avk-tile avk-tile-action" (click)="showCreateEvent.set(true)">
+        <p-card>
+          <div class="avk-tile-body">
+            <i class="pi pi-plus-circle"></i>
+            <div>
+              <h2>Neues Event</h2>
+              <p>Ein neues Event mit Startdatum anlegen.</p>
+            </div>
+          </div>
+        </p-card>
+      </button>
+    }
+
     @if (canBlankClaim()) {
       <button type="button" class="avk-tile avk-tile-action" (click)="showBlankClaim.set(true)">
         <p-card>
@@ -135,6 +149,9 @@
 <avk-tour-create-dialog [(visible)]="showCreateTour" />
 <avk-instruction-create-dialog [(visible)]="showCreateInstruction" />
 <avk-session-create-dialog [(visible)]="showCreateSession" />
+@if (canCreateEvent()) {
+  <avk-session-create-dialog [events]="true" [(visible)]="showCreateEvent" />
+}
 @if (canBlankClaim()) {
   <avk-claim-dialog kind="blank" [eventId]="0" [(visible)]="showBlankClaim" />
 }

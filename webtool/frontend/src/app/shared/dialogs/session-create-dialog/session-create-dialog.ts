@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, model } from '@angular/core';
+import { Component, OnInit, computed, inject, input, model } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
 import { ButtonModule } from 'primeng/button';
@@ -8,7 +8,7 @@ import { DatePickerModule } from 'primeng/datepicker';
 import { TooltipModule } from 'primeng/tooltip';
 import { ResponsiveTooltip } from '../../directives/responsive-tooltip';
 
-import { Collective } from '../../../models/value';
+import { Collective, isEventsCollective } from '../../../models/value';
 import { SessionsStore } from '../../../core/stores/sessions.store';
 import { ValuesStore } from '../../../core/stores/values.store';
 import { AuthService } from '../../../core/services/auth.service';
@@ -16,11 +16,13 @@ import { Permission, PermissionLevel } from '../../../core/services/permission';
 import { toIsoDate, tomorrow } from '../../util/date';
 
 /**
- * Die Gruppen, für die jemand Termine anlegen darf: Fachbereichssprecher und
+ * Die Gruppen, für die jemand Gruppentermine anlegen darf: Fachbereichssprecher und
  * Geschäftsstelle alle, Gruppenleiter die, die sie selbst leiten. Leer heißt,
- * dass jemand gar keine Gruppentermine anlegen darf.
+ * dass jemand gar keine Gruppentermine anlegen darf. Die Gruppe "Events" fehlt
+ * immer: Events legt die Geschäftsstelle in ihrem eigenen Abschnitt an.
  */
-export function creatableCollectives(collectives: Collective[], permission: Permission): Collective[] {
+export function creatableCollectives(all: Collective[], permission: Permission): Collective[] {
+  const collectives = all.filter((c) => !isEventsCollective(c));
   if (permission.permissionLevel >= PermissionLevel.coordinator) {
     return collectives;
   }
@@ -54,12 +56,18 @@ export class SessionCreateDialog implements OnInit {
   private fb = inject(FormBuilder);
 
   readonly visible = model(false);
+  /** "Neues Event": nur die Gruppe "Events", nur für die Geschäftsstelle. */
+  readonly events = input(false);
 
   /** Ein neuer Gruppentermin liegt immer in der Zukunft. */
   readonly minDate = tomorrow();
 
   readonly collectives = computed(() =>
-    creatableCollectives(this.values.collectives(), this.auth.permission()),
+    this.events()
+      ? this.auth.isOfficeOrAbove()
+        ? this.values.collectives().filter(isEventsCollective)
+        : []
+      : creatableCollectives(this.values.collectives(), this.auth.permission()),
   );
 
   readonly form = this.fb.group({
@@ -74,6 +82,10 @@ export class SessionCreateDialog implements OnInit {
   /** Beim Öffnen leeren, über (onShow) — siehe TourCreateDialog. */
   onOpen(): void {
     this.form.reset();
+    // Bei Events gibt es nur die eine Gruppe -- gleich vorwählen.
+    if (this.events()) {
+      this.form.controls.collectiveId.setValue(this.collectives()[0]?.id ?? null);
+    }
   }
 
   create(): void {

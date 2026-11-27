@@ -39,9 +39,9 @@ WebTool3/
 │               ├── dashboard/
 │               ├── tours/        # tour-list, tour-detail
 │               ├── instructions/ # Courses: instruction-list, instruction-detail
-│               ├── sessions/     # Group dates: session-list, session-detail
+│               ├── sessions/     # Group dates: session-list, session-detail (also /events: the group EVT)
 │               ├── guides/       # Trainers — components exist, route still stubbed
-│               └── coming-soon/  # Placeholder for /talks and /trainers
+│               └── coming-soon/  # Placeholder component, currently unrouted
 ├── pyproject.toml         # Python dependencies (managed with uv)
 └── docker-compose.yml     # Local dev: PostgreSQL + Django
 ```

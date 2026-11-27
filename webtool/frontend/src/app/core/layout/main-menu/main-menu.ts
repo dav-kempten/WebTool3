@@ -51,7 +51,7 @@ export class MainMenu {
       ],
     },
     { label: 'Gruppen', icon: 'pi pi-users', routerLink: '/sessions' },
-    { label: 'Events', icon: 'pi pi-bookmark', routerLink: '/talks' },
+    { label: 'Events', icon: 'pi pi-bookmark', routerLink: '/events' },
     { label: 'Trainer', icon: 'pi pi-id-card', routerLink: '/trainers' },
   ];
 

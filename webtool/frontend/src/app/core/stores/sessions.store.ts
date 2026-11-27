@@ -18,6 +18,8 @@ import { EMPTY, pipe, switchMap, tap } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { SessionService, CreateSessionPayload } from '../services/session.service';
 import { EventsStore } from './events.store';
+import { ValuesStore } from './values.store';
+import { sessionSection } from '../../models/value';
 import { Session, SessionSummary, RawSession } from '../../models/session';
 import { Event } from '../../models/event';
 import { SaveError, describeSaveError, describeSaveErrors } from '../../shared/util/save-error';
@@ -38,6 +40,10 @@ export const SessionsStore = signalStore(
     sessionById: store.entityMap,
   })),
   withMethods((store) => {
+    // Events (Gruppe EVT) haben ihren eigenen Abschnitt /events.
+    const values = inject(ValuesStore);
+    const sectionOf = (collectiveId: number | undefined) =>
+      sessionSection(collectiveId, values.collectives());
     const service = inject(SessionService);
     const eventsStore = inject(EventsStore);
     const router = inject(Router);
@@ -119,7 +125,7 @@ export const SessionsStore = signalStore(
             tap((created) => {
               if (created.id !== 0) {
                 loadSummaries();
-                void router.navigate(['sessions', created.id]);
+                void router.navigate([sectionOf(created.collectiveId), created.id]);
               } else {
                 messages.add({
                   severity: 'error',
@@ -145,7 +151,7 @@ export const SessionsStore = signalStore(
                 tap((created) => {
                   if (created.id !== 0) {
                     loadSummaries();
-                    void router.navigate(['sessions', created.id]);
+                    void router.navigate([sectionOf(created.collectiveId), created.id]);
                   } else {
                     messages.add({
                       severity: 'error',
@@ -167,9 +173,13 @@ export const SessionsStore = signalStore(
           service.deleteSession(id).pipe(
             tap((ok) => {
               if (ok) {
+                const section = sectionOf(
+                  store.entityMap()[id]?.collectiveId ??
+                    store.summaries().find((s) => s.id === id)?.collectiveId,
+                );
                 patchState(store, removeEntity(id));
                 loadSummaries();
-                void router.navigate(['sessions']);
+                void router.navigate([section]);
               }
             }),
           ),

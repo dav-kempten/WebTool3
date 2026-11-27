@@ -1,20 +1,22 @@
 <section class="avk-page">
   <div class="avk-list-toolbar">
-    <p-select
-      [options]="partOptions()"
-      [ngModel]="part()"
-      (onChange)="setPart($event.value)"
-      optionLabel="label"
-      optionValue="value"
-      placeholder="Alle Gruppen"
-      [showClear]="true"
-      [filter]="partOptions().length > 10"
-      filterBy="label"
-      ariaLabel="Gruppe"
-    />
+    @if (!events) {
+      <p-select
+        [options]="partOptions()"
+        [ngModel]="part()"
+        (onChange)="setPart($event.value)"
+        optionLabel="label"
+        optionValue="value"
+        placeholder="Alle Gruppen"
+        [showClear]="true"
+        [filter]="partOptions().length > 10"
+        filterBy="label"
+        ariaLabel="Gruppe"
+      />
+    }
     <span class="avk-spacer"></span>
     @if (canAdd()) {
-      <p-button label="Termin hinzufügen" icon="pi pi-plus" severity="secondary" (onClick)="openCreate()" />
+      <p-button [label]="events ? 'Neues Event' : 'Termin hinzufügen'" icon="pi pi-plus" severity="secondary" (onClick)="openCreate()" />
     }
   </div>
 
@@ -80,9 +82,9 @@
     </ng-template>
 
     <ng-template #emptymessage>
-      <tr><td colspan="5" class="avk-empty">Keine Gruppentermine gefunden.</td></tr>
+      <tr><td colspan="5" class="avk-empty">{{ events ? 'Keine Events gefunden.' : 'Keine Gruppentermine gefunden.' }}</td></tr>
     </ng-template>
   </p-table>
 </section>
 
-<avk-session-create-dialog [(visible)]="showCreate" />
+<avk-session-create-dialog [events]="events" [(visible)]="showCreate" />

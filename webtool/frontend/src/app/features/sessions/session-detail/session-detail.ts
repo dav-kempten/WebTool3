@@ -54,7 +54,7 @@ import {
 } from '../../../shared/util/validators';
 import { lockStartTimeOrApproximate } from '../../../shared/util/event-time';
 import { describeSaveErrorPath } from '../../../shared/util/save-error';
-import { States } from '../../../models/value';
+import { States, sessionSection } from '../../../models/value';
 import { SessionService } from '../../../core/services/session.service';
 import { ActivityPreview } from '../../../models/preview';
 import { HomepagePreviewDialog } from '../../../shared/dialogs/homepage-preview-dialog/homepage-preview-dialog';
@@ -106,6 +106,9 @@ export class SessionDetail {
   readonly session = computed<Session | undefined>(
     () => this.sessions.sessionById()[this.sessionId()],
   );
+  /** Zurück in den Abschnitt des Termins: Events (Gruppe EVT) oder Gruppentermine. */
+  readonly listLink = computed(() => sessionSection(this.session()?.collectiveId, this.values.collectives()));
+  readonly isEvent = computed(() => this.listLink() === '/events');
   readonly collective = computed(() =>
     this.values.collectiveById().get(this.session()?.collectiveId ?? -1),
   );

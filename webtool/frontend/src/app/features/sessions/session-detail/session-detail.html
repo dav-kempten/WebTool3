@@ -1,14 +1,14 @@
 @if (!canView()) {
   <section class="avk-page">
-    <p-card header="Gruppentermin – Zugriff verboten">
+    <p-card [header]="(isEvent() ? 'Event' : 'Gruppentermin') + ' – Zugriff verboten'">
       <p>Sie sind nicht berechtigt, den Inhalt dieser Seite zu sehen.</p>
-      <a routerLink="/sessions"><p-button label="Zurück" /></a>
+      <a [routerLink]="listLink()"><p-button label="Zurück" /></a>
     </p-card>
   </section>
 } @else if (form(); as fg) {
   <section class="avk-page">
     <form [formGroup]="fg" class="avk-detail-form">
-      <p-card header="Gruppentermin">
+      <p-card [header]="isEvent() ? 'Event' : 'Gruppentermin'">
         @if (autoSave.lastSaved() && !saveErrorSummary()) {
           <p-message severity="success">Automatisch gespeichert um {{ autoSave.lastSaved() | date: 'HH:mm:ss' }}</p-message>
         }
@@ -127,7 +127,7 @@
           <p-button label="Speichern" icon="pi pi-save" (onClick)="save()" />
         }
         <p-button label="Vorschau Homepage" icon="pi pi-eye" severity="secondary" (onClick)="openPreview()" pTooltip="Speichert und zeigt, wie der Gruppentermin auf dav-kempten.de erscheint" />
-        <a routerLink="/sessions"><p-button label="Zurück" severity="secondary" /></a>
+        <a [routerLink]="listLink()"><p-button label="Zurück" severity="secondary" /></a>
         @if (isCoordinator()) {
           <span class="avk-spacer"></span>
           <p-button label="Termin löschen" icon="pi pi-trash" severity="danger" (onClick)="confirmDelete()" />
@@ -163,7 +163,7 @@
   <section class="avk-page">
     <p-card>
       <p>Bitte kurz warten – der Gruppentermin wird geladen …</p>
-      <a routerLink="/sessions"><p-button label="Zurück" severity="secondary" /></a>
+      <a [routerLink]="listLink()"><p-button label="Zurück" severity="secondary" /></a>
     </p-card>
   </section>
 }

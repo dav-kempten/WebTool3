@@ -172,3 +172,19 @@ export interface Values {
   instructionCalculationValues: null;
   openingHours: OpeningHours;
 }
+
+/**
+ * Die Gruppe "Events" (Code EVT): ihre Termine stehen im eigenen Abschnitt
+ * /events, nicht unter den Gruppenterminen. Daten und Backend sind dieselben.
+ */
+export const EVENTS_COLLECTIVE_CODE = 'EVT';
+
+export function isEventsCollective(collective: Pick<Collective, 'code'> | undefined | null): boolean {
+  return collective?.code === EVENTS_COLLECTIVE_CODE;
+}
+
+/** Der Abschnitt, in dem ein Termin der Gruppe steht: '/events' oder '/sessions'. */
+export function sessionSection(collectiveId: number | null | undefined, collectives: Collective[]): string {
+  const collective = collectives.find((c) => c.id === collectiveId);
+  return isEventsCollective(collective) ? '/events' : '/sessions';
+}

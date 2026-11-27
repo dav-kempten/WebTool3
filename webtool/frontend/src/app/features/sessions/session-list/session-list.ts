@@ -15,7 +15,12 @@ import { SessionsStore } from '../../../core/stores/sessions.store';
 import { ValuesStore } from '../../../core/stores/values.store';
 import { NamesStore } from '../../../core/stores/names.store';
 import { AuthService } from '../../../core/services/auth.service';
-import { States, StatesGroup, getStatesOfGroup } from '../../../models/value';
+import {
+  States,
+  StatesGroup,
+  getStatesOfGroup,
+  isEventsCollective,
+} from '../../../models/value';
 import { SessionSummary } from '../../../models/session';
 import {
   SessionCreateDialog,
@@ -54,6 +59,12 @@ export class SessionList implements OnInit {
   private route = inject(ActivatedRoute);
   private confirm = inject(ConfirmationService);
 
+  /**
+   * Dieselbe Liste für zwei Abschnitte: /sessions zeigt die Gruppentermine,
+   * /events nur die Termine der Gruppe "Events" (EVT), siehe app.routes.ts.
+   */
+  readonly events = this.route.snapshot.data['section'] === 'events';
+  private readonly base = this.events ? '/events' : '/sessions';
   readonly part = toSignal(this.route.fragment, { initialValue: null });
   readonly stateGroup = signal<StatesGroup>(StatesGroup.Active);
 
@@ -67,10 +78,15 @@ export class SessionList implements OnInit {
     const managed = new Set(this.managedCollectives().map((c) => c.id));
     return this.values
       .collectives()
+      .filter((c) => !isEventsCollective(c))
       .filter((c) => withSessions.has(c.id) || managed.has(c.id))
       .map((c) => ({ label: c.title, value: c.code.toLowerCase() }))
       .sort((a, b) => a.label.localeCompare(b.label, 'de'));
   });
+
+  private readonly eventsCollectiveIds = computed(
+    () => new Set(this.values.collectives().filter(isEventsCollective).map((c) => c.id)),
+  );
 
   private readonly codeByCollectiveId = computed(
     () => new Map(this.values.collectives().map((c) => [c.id, c.code.toLowerCase()])),
@@ -91,8 +107,13 @@ export class SessionList implements OnInit {
   });
   /** Fachbereichssprecher und darüber: alle Gruppen, nicht nur die eigenen. */
   readonly isCoordinator = this.auth.isCoordinatorOrAbove;
-  readonly canAdd = computed(
-    () => creatableCollectives(this.values.collectives(), this.permission()).length > 0,
+  /** Events legt nur die Geschäftsstelle an; Gruppentermine, wer eine Gruppe leitet oder koordiniert. */
+  readonly canAdd = computed(() =>
+    this.events
+      ? this.auth.isOfficeOrAbove()
+      : creatableCollectives(this.values.collectives(), this.permission()).some(
+          (c) => !isEventsCollective(c),
+        ),
   );
 
   /**
@@ -107,7 +128,7 @@ export class SessionList implements OnInit {
     if (this.ownGroupChecked) {
       return;
     }
-    if (this.part() || !this.auth.isGuideOnly()) {
+    if (this.events || this.part() || !this.auth.isGuideOnly()) {
       this.ownGroupChecked = this.auth.isLoggedIn();
       return;
     }
@@ -129,7 +150,8 @@ export class SessionList implements OnInit {
 
     return this.sessions
       .summaries()
-      .filter((s) => !part || this.codeByCollectiveId().get(s.collectiveId) === part)
+      .filter((s) => this.eventsCollectiveIds().has(s.collectiveId) === this.events)
+      .filter((s) => this.events || !part || this.codeByCollectiveId().get(s.collectiveId) === part)
       .filter((s) => group.includes(s.stateId))
       .map((s) => {
         const name = nameMap.get(s.guideId);
@@ -152,7 +174,7 @@ export class SessionList implements OnInit {
   }
 
   setPart(value: string | null): void {
-    void this.router.navigate(['/sessions'], { fragment: value ?? undefined });
+    void this.router.navigate([this.base], { fragment: value ?? undefined });
   }
 
   canModify(row: SessionSummary): boolean {
@@ -171,7 +193,7 @@ export class SessionList implements OnInit {
 
   select(row: SessionSummary): void {
     if (this.canModify(row)) {
-      void this.router.navigate(['/sessions', row.id]);
+      void this.router.navigate([this.base, row.id]);
     }
   }
 
@@ -185,7 +207,7 @@ export class SessionList implements OnInit {
 
   confirmDelete(row: SessionSummary): void {
     this.confirm.confirm({
-      header: 'Gruppentermin',
+      header: this.events ? 'Event' : 'Gruppentermin',
       message: `Termin ${row.reference} endgültig löschen?`,
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Löschen',

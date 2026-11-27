@@ -102,6 +102,10 @@ export class Dashboard {
   readonly showCreateTour = signal(false);
   readonly showCreateInstruction = signal(false);
   readonly showCreateSession = signal(false);
+  readonly showCreateEvent = signal(false);
+
+  /** "Neues Event" nur für Geschäftsstelle und Administration. */
+  readonly canCreateEvent = this.auth.isOfficeOrAbove;
   readonly showBlankClaim = signal(false);
 
   /**
@@ -207,8 +211,8 @@ export class Dashboard {
     {
       label: 'Events',
       icon: 'pi pi-bookmark',
-      link: '/talks',
-      description: '[Im Aufbau] Events managen.',
+      link: '/events',
+      description: 'Events verwalten.',
     },
   ];
 }

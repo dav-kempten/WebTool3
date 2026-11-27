@@ -78,12 +78,31 @@ export const routes: Routes = [
           },
         ],
       },
+      // Events sind die Termine der Gruppe "Events" (EVT): dieselben Daten und
+      // Seiten wie die Gruppentermine, aber ein eigener Abschnitt.
       {
-        path: 'talks',
-        loadComponent: () =>
-          import('./features/coming-soon/coming-soon').then((m) => m.ComingSoon),
-        data: { breadcrumb: 'Events' },
+        path: 'events',
+        data: { breadcrumb: 'Events', section: 'events' },
+        children: [
+          {
+            path: '',
+            loadComponent: () =>
+              import('./features/sessions/session-list/session-list').then(
+                (m) => m.SessionList,
+              ),
+            pathMatch: 'full',
+          },
+          {
+            path: ':id',
+            loadComponent: () =>
+              import('./features/sessions/session-detail/session-detail').then(
+                (m) => m.SessionDetail,
+              ),
+          },
+        ],
       },
+      // Der frühere Platzhalter; alte Lesezeichen landen bei den Events.
+      { path: 'talks', redirectTo: 'events', pathMatch: 'full' },
       {
         path: 'trainers',
         data: { breadcrumb: 'Trainer' },
