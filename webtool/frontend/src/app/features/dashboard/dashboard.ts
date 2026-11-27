@@ -7,7 +7,7 @@ import { ToursStore } from '../../core/stores/tours.store';
 import { InstructionsStore } from '../../core/stores/instructions.store';
 import { ValuesStore } from '../../core/stores/values.store';
 import { RequirementsStore } from '../../core/stores/requirements.store';
-import { StatesGroup, getStatesOfGroup } from '../../models/value';
+import { States, StatesGroup, getStatesOfGroup } from '../../models/value';
 import { TourCreateDialog } from '../../shared/dialogs/tour-create-dialog/tour-create-dialog';
 import { InstructionCreateDialog } from '../../shared/dialogs/instruction-create-dialog/instruction-create-dialog';
 import {
@@ -34,13 +34,16 @@ interface MyEventRow {
   title: string;
   startDate: string;
   stateName: string;
+  /** Im Team, nicht in der Leitung. */
+  team: boolean;
 }
 
 /**
- * States a guide cares about on the dashboard — all active ones (everything
- * except Durchgeführt and Ausgefallen), matching the lists' "Aktive" filter.
+ * Alles, was ein Trainer noch bearbeiten oder abrechnen kann: die aktiven
+ * Status und "Durchgeführt". Nur "Ausgefallen" fehlt -- da gibt es weder etwas
+ * zu bearbeiten noch abzurechnen.
  */
-const MY_EVENT_STATES: number[] = getStatesOfGroup(StatesGroup.Active);
+const MY_EVENT_STATES: number[] = getStatesOfGroup(StatesGroup.All).filter((s) => s !== States.CANCELED);
 
 @Component({
   selector: 'avk-dashboard',
@@ -155,6 +158,7 @@ export class Dashboard {
         title: s.title,
         startDate: s.startDate,
         stateName: stateMap.get(s.stateId)?.state ?? '',
+        team: s.guideId !== guideId,
       }));
   }
 

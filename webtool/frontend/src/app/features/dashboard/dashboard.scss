@@ -108,6 +108,14 @@
   white-space: nowrap;
 }
 
+.avk-my-team {
+  margin-right: 0.4rem;
+  padding: 0 0.35rem;
+  border-radius: 3px;
+  font-size: 0.75rem;
+  background: var(--p-content-hover-background, rgba(0, 0, 0, 0.06));
+}
+
 .avk-my-empty {
   margin: 0;
   opacity: 0.7;

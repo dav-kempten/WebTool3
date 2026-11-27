@@ -84,13 +84,13 @@
                   <span class="avk-my-ref">{{ row.reference }}</span>
                   <span class="avk-my-title">{{ row.title }}</span>
                   <span class="avk-my-date">{{ row.startDate | date: 'dd.MM.yyyy' }}</span>
-                  <span class="avk-my-state">{{ row.stateName }}</span>
+                  <span class="avk-my-state">@if (row.team) {<span class="avk-my-team">Team</span> }{{ row.stateName }}</span>
                 </a>
               </li>
             }
           </ul>
         } @else {
-          <p class="avk-my-empty">Keine Touren in Bearbeitung oder veröffentlicht.</p>
+          <p class="avk-my-empty">Keine Touren, die du leitest oder im Team begleitest.</p>
         }
       </p-card>
 
@@ -103,13 +103,13 @@
                   <span class="avk-my-ref">{{ row.reference }}</span>
                   <span class="avk-my-title">{{ row.title }}</span>
                   <span class="avk-my-date">{{ row.startDate | date: 'dd.MM.yyyy' }}</span>
-                  <span class="avk-my-state">{{ row.stateName }}</span>
+                  <span class="avk-my-state">@if (row.team) {<span class="avk-my-team">Team</span> }{{ row.stateName }}</span>
                 </a>
               </li>
             }
           </ul>
         } @else {
-          <p class="avk-my-empty">Keine Kurse in Bearbeitung oder veröffentlicht.</p>
+          <p class="avk-my-empty">Keine Kurse, die du leitest oder im Team begleitest.</p>
         }
       </p-card>
     </div>
