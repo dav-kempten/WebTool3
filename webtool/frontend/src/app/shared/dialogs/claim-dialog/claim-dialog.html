@@ -107,12 +107,14 @@
             <input pInputText pSize="small" maxlength="200" [ngModel]="c.qualification" (ngModelChange)="patch({ qualification: $event })" />
           </label>
           <label class="avk-claim-field avk-claim-span2">
-            <span>IBAN</span>
-            <input pInputText pSize="small" maxlength="42" [ngModel]="c.iban" (ngModelChange)="patch({ iban: $event })"
-                   (blur)="tidyIban()" [class.p-invalid]="ibanInvalid()"
-                   placeholder="leer = „lt. Mitgliederverwaltung“ zum Ankreuzen" />
+            <span>IBAN *</span>
+            <input pInputText pSize="small" maxlength="42" autocomplete="off" spellcheck="false" class="avk-claim-iban"
+                   [ngModel]="c.iban" (ngModelChange)="setIban($event)" (blur)="tidyIban()" [class.p-invalid]="ibanInvalid()"
+                   placeholder="DE12 3456 7890 1234 5678 90" />
             @if (ibanInvalid()) {
               <small class="avk-claim-error">Die IBAN stimmt nicht (Länge oder Prüfziffer).</small>
+            } @else if (ibanMissing()) {
+              <small class="avk-claim-muted">Pflichtfeld – ohne IBAN kein PDF und kein Einreichen.</small>
             }
           </label>
           <label class="avk-claim-field">
@@ -306,7 +308,7 @@
               </label>
             </div>
             <p-button label="Code anfordern" icon="pi pi-envelope" [loading]="submitStep() === 'requesting'"
-                      [disabled]="!assured() || ibanInvalid() || blankIncomplete()" (onClick)="requestCode()" />
+                      [disabled]="!assured() || !ibanOk() || blankIncomplete()" (onClick)="requestCode()" />
             @if (blankIncomplete()) {
               <small class="avk-claim-muted">Zum Einreichen oben Veranstaltung und Beginn angeben.</small>
             }
@@ -340,8 +342,8 @@
         <small class="avk-claim-muted">Sätze nach {{ d.rates.leitfaden }}.</small>
         <span class="avk-claim-spacer"></span>
         <p-button label="Schließen" severity="secondary" (onClick)="visible.set(false)" />
-        <p-button label="PDF erstellen" icon="pi pi-file-pdf" [loading]="downloading()" [disabled]="ibanInvalid()" (onClick)="download()"
-                  [pTooltip]="ibanInvalid() ? 'Bitte zuerst die IBAN korrigieren oder leeren' : ''" />
+        <p-button label="PDF erstellen" icon="pi pi-file-pdf" [loading]="downloading()" [disabled]="!ibanOk()" (onClick)="download()"
+                  [pTooltip]="ibanInvalid() ? 'Bitte zuerst die IBAN korrigieren' : ibanMissing() ? 'Bitte zuerst die IBAN angeben' : ''" />
       </div>
     </div>
   }

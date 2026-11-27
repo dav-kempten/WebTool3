@@ -143,11 +143,14 @@ export class ClaimDialog {
     return this.defaults()?.trainers.find((t) => t.id === claim?.trainerId)?.level ?? null;
   });
   readonly hasEstimatedDays = computed(() => this.claim()?.days.some((d) => d.estimated) ?? false);
-  /** Leer ist erlaubt (dann "lt. Mitgliederverwaltung" bzw. von Hand), sonst muss sie stimmen. */
+  /** Eingetragen, aber falsch (Länge oder Prüfziffer). */
   readonly ibanInvalid = computed(() => {
     const iban = this.claim()?.iban ?? '';
     return iban.trim() !== '' && !isValidIban(iban);
   });
+  /** Die IBAN ist Pflicht: ohne sie kein PDF und kein Einreichen (die Vorschau rechnet auch ohne). */
+  readonly ibanMissing = computed(() => !(this.claim()?.iban ?? '').trim());
+  readonly ibanOk = computed(() => !this.ibanInvalid() && !this.ibanMissing());
 
   constructor() {
     // Bei jedem Öffnen frisch aus den Daten der Veranstaltung vorbelegen.
@@ -222,6 +225,11 @@ export class ClaimDialog {
     });
   }
 
+  /** Schon beim Tippen in Vierergruppen: "DE02 1203 0000 …". */
+  setIban(value: string): void {
+    this.patch({ iban: formatIban(value ?? '') });
+  }
+
   /** Beim Verlassen des Felds in Vierergruppen bringen, wenn sie stimmt. */
   tidyIban(): void {
     const iban = this.claim()?.iban ?? '';
@@ -284,7 +292,7 @@ export class ClaimDialog {
 
   download(): void {
     const claim = this.claim();
-    if (!claim || this.downloading() || this.ibanInvalid()) {
+    if (!claim || this.downloading() || !this.ibanOk()) {
       return;
     }
     this.downloading.set(true);
@@ -317,7 +325,7 @@ export class ClaimDialog {
     if (
       !claim ||
       !this.canSubmit() ||
-      this.ibanInvalid() ||
+      !this.ibanOk() ||
       this.blankIncomplete() ||
       this.submitStep() === 'requesting'
     ) {

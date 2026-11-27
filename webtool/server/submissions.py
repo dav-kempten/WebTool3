@@ -27,7 +27,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.core.mail import EmailMessage
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.template.defaultfilters import date as date_format
 from django.utils import timezone
 from rest_framework import mixins, permissions, serializers, status, viewsets
@@ -101,6 +101,7 @@ def send_code(request, guide, kind, data, activity=None, reference='', title='',
     data = dict(data, trainerId=guide.pk)
     if not data['name'].strip():
         raise ValidationError({'name': 'Bitte den Namen angeben.'})
+    claims.require_iban(data)
 
     email = (request.user.email or '').strip()
     if not email:
@@ -253,10 +254,12 @@ def blank_respond(request):
     if getattr(request.accepted_renderer, 'format', None) != 'pdf':
         return Response(claims.claim_json(claims.compute(dict(data, kind=kind))))
 
+    if claims.missing_iban(data):
+        return claims.missing_iban(data)
     pdf = claims.claim_pdf(kind, data, blank_info(data))
     if pdf is None:
-        return Response({'detail': 'Die Abrechnung konnte nicht erzeugt werden (LaTeX fehlt oder ist fehlgeschlagen).'},
-                        status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return JsonResponse({'detail': 'Die Abrechnung konnte nicht erzeugt werden (LaTeX fehlt oder ist fehlgeschlagen).'},
+                            status=503)
     response = HttpResponse(pdf, content_type='application/pdf')
     response['Content-Disposition'] = 'attachment; filename="Abrechnung_{}_{}.pdf"'.format(
         (data.get('eventReference') or 'Blanko').replace('"', ''), datetime.date.today().isoformat())

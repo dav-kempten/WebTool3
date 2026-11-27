@@ -249,3 +249,9 @@
     grid-template-columns: 1fr auto auto;
   }
 }
+
+// Die IBAN in Vierergruppen und Festbreite, damit sich die Gruppen leicht prüfen lassen.
+.avk-claim-iban {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}

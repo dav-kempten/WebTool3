@@ -416,6 +416,27 @@ def claimable(activity):
     return state is not None and bool(state.done or state.moved)
 
 
+MISSING_IBAN = {'iban': ['Bitte die IBAN angeben.']}
+
+
+def require_iban(data):
+    """Ohne IBAN kein PDF und kein Einreichen -- die Vorschau rechnet auch ohne."""
+    if not (data.get('iban') or '').strip():
+        raise serializers.ValidationError(MISSING_IBAN)
+
+
+def missing_iban(data):
+    """
+    Für den PDF-Weg: dort antwortet der PDF-Renderer, ein ValidationError käme
+    also nicht als JSON an. Liefert die Antwort, wenn die IBAN fehlt, sonst None.
+    """
+    from django.http import JsonResponse
+
+    if not (data.get('iban') or '').strip():
+        return JsonResponse(MISSING_IBAN, status=400)
+    return None
+
+
 def may_claim(user, activity):
     """Abrechnen dürfen Leitung und Team der Veranstaltung sowie die Geschäftsstelle."""
     if not user.is_authenticated:
@@ -577,15 +598,8 @@ def claim_source(kind, data, claim, info, submitted=None):
         parts.append(f'\\claimSmall{{Bemerkung: {tex(data["note"].strip())}}}')
     parts.append('\\claimMobility')
 
-    if data.get('iban'):
-        account = f'IBAN: {tex(data["iban"])}\\\\ Bank: {field(data.get("bank"))}'
-    elif submitted is not None:
-        account = 'laut Mitgliederverwaltung'
-    else:
-        account = (
-            '\\claimBox{} lt. Mitgliederverwaltung\\\\[0.6ex]'
-            'oder IBAN: \\claimBlank\\\\[0.6ex] Bank: \\claimBlank'
-        )
+    # Die IBAN ist Pflicht (require_iban); "lt. Mitgliederverwaltung" gibt es nicht mehr.
+    account = f'IBAN: {field(data.get("iban"))}\\\\ Bank: {field(data.get("bank"))}'
     totals = (
         f'Summe Aufwandsentschädigung & {amount_tex(Claim.sum(claim.compensation))}\\\\'
         f'Summe Fahrtkosten & {amount_tex(Claim.sum(claim.travel))}\\\\'
@@ -661,6 +675,8 @@ def respond(request, activity, kind):
     if getattr(request.accepted_renderer, 'format', None) != 'pdf':
         return Response(claim_json(compute(dict(data, kind=kind))))
 
+    if missing_iban(data):
+        return missing_iban(data)
     pdf = claim_pdf(kind, data, defaults(activity, kind, request.user))
     if pdf is None:
         return JsonResponse(

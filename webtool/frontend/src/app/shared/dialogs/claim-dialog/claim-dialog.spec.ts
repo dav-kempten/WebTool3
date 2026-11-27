@@ -240,6 +240,23 @@ describe('ClaimDialog', () => {
     expect(dialog.downloading()).toBe(false);
   });
 
+  it('groups the IBAN while typing and wants it for the PDF and the code', () => {
+    const { dialog, downloads, codeRequests } = setup();
+    expect(dialog.ibanMissing()).toBe(true);
+    dialog.download();
+    dialog.assured.set(true);
+    dialog.requestCode();
+    expect(downloads).toHaveLength(0);
+    expect(codeRequests).toHaveLength(0);
+
+    dialog.setIban('de0212030000');
+    expect(dialog.claim()?.iban).toBe('DE02 1203 0000');
+    dialog.setIban('DE02 1203 0000 0000 2020 51');
+    expect(dialog.ibanOk()).toBe(true);
+    dialog.download();
+    expect(downloads).toHaveLength(1);
+  });
+
   it('submits only for oneself', () => {
     expect(setup(false, false, 7).dialog.canSubmit()).toBe(true);
     TestBed.resetTestingModule();
@@ -254,6 +271,7 @@ describe('ClaimDialog', () => {
     dialog.requestCode();
     expect(codeRequests).toHaveLength(0);
 
+    dialog.setIban('DE02120300000000202051');
     dialog.assured.set(true);
     dialog.requestCode();
     expect(codeRequests).toHaveLength(1);
@@ -274,6 +292,7 @@ describe('ClaimDialog', () => {
   it('shows a refused code and lets the trainer try again', () => {
     const { dialog, failConfirm } = setup();
     failConfirm();
+    dialog.setIban('DE02120300000000202051');
     dialog.assured.set(true);
     dialog.requestCode();
     dialog.code.set('000000');
@@ -284,6 +303,7 @@ describe('ClaimDialog', () => {
 
   it('wants a new code once the data change after it was sent', () => {
     const { dialog } = setup();
+    dialog.setIban('DE02120300000000202051');
     dialog.assured.set(true);
     dialog.requestCode();
     dialog.patch({ carKm: 10 });
@@ -320,6 +340,7 @@ describe('ClaimDialog', () => {
 
     it('submits only with a title and a begin', () => {
       const { dialog, codeRequests } = setup(false, false, 7, 'blank', BLANK);
+      dialog.setIban('DE02120300000000202051');
       dialog.assured.set(true);
       expect(dialog.blankIncomplete()).toBe(true);
       dialog.requestCode();

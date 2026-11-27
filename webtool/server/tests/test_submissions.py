@@ -26,6 +26,7 @@ pytestmark = pytest.mark.django_db
 
 FAKE_PDF = b'%PDF-1.5 Platzhalter'
 CLAIMS = '/api/frontend/claims/'
+IBAN = 'DE02 1203 0000 0000 2020 51'
 
 
 @pytest.fixture
@@ -44,7 +45,7 @@ def submit_url(tour):
 
 
 def body(tour, **changes):
-    data = {'trainerId': tour.guide.pk, 'name': 'Leiter Muster', 'iban': '',
+    data = {'trainerId': tour.guide.pk, 'name': 'Leiter Muster', 'iban': IBAN,
             'days': [{'date': f'{NEXT}-07-10', 'hours': '8'}], 'carKm': 100}
     data.update(changes)
     return data
@@ -290,7 +291,8 @@ def test_the_submitted_source_has_no_blanks_and_no_signature(tour):
     assert '\\claimSubmitted{Elektronisch eingereicht}' in source
     assert '\\claimSignature' not in source
     assert '\\claimBlank' not in source
-    assert 'laut Mitgliederverwaltung' in source
+    assert 'IBAN: DE02 1203 0000 0000 2020 51' in source
+    assert 'Mitgliederverwaltung' not in source
 
 
 @pytest.mark.skipif(shutil.which('pdflatex') is None, reason='needs TeX Live (pdflatex)')
@@ -307,7 +309,7 @@ BLANK = '/api/frontend/claims/blank/'
 
 
 def blank_body(**changes):
-    data = {'name': 'Leiter Muster', 'eventKind': 'course', 'eventTitle': 'Kletterkurs Halle',
+    data = {'name': 'Leiter Muster', 'iban': IBAN, 'eventKind': 'course', 'eventTitle': 'Kletterkurs Halle',
             'eventPlace': 'Kletterzentrum', 'eventBegin': f'{NEXT}-02-01', 'eventEnd': f'{NEXT}-02-02',
             'level': 2, 'days': [{'date': f'{NEXT}-02-01', 'hours': '4'}]}
     data.update(changes)
@@ -405,3 +407,12 @@ def test_a_code_does_not_outlive_a_state_change(tour, fake_pdf):
     response = confirm(tour.guide, pk, code)
     assert response.status_code == 400
     assert 'Durchgeführt' in response.json()['detail']
+
+
+def test_no_code_without_an_iban(tour):
+    response = client_for(tour.guide).post(submit_url(tour), body(tour, iban=''), format='json')
+    assert response.status_code == 400
+    assert response.json()['iban'] == ['Bitte die IBAN angeben.']
+    response = client_for(tour.guide).post(BLANK + 'submit/', blank_body(iban=''), format='json')
+    assert response.status_code == 400
+    assert not ClaimSubmission.objects.exists()

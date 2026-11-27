@@ -305,8 +305,9 @@ def test_pdf_source_follows_the_form(course):
     source = claims.claim_document(claims.claim_source('course', data, claim, info), course.instruction.reference)
     for text in ('Kurs, Kategorie IV (TB, BGF)', 'Trainerin Muster', 'Weg 1, 87435 Kempten', '\\claimBlank',
                  'Kat. IV bis 3 Std.', 'Leiter als Mitfahrer', 'Kempten – Oberstdorf', 'Parken \\& Maut',
-                 '32,50 €', 'lt. Mitgliederverwaltung', '3.300 €', '\\claimSignature', str(course.instruction.reference)):
+                 '32,50 €', '3.300 €', '\\claimSignature', str(course.instruction.reference)):
         assert text in source, text
+    assert 'Mitgliederverwaltung' not in source
 
 
 def test_pdf_source_prints_a_given_iban_instead_of_the_blank(course):
@@ -320,7 +321,8 @@ def test_pdf_source_prints_a_given_iban_instead_of_the_blank(course):
 
 @pytest.mark.skipif(shutil.which('pdflatex') is None, reason='needs TeX Live (pdflatex)')
 def test_claim_endpoint_returns_a_pdf(course):
-    body = {'trainerId': course.guide.pk, 'level': 4, 'days': [{'date': f'{NEXT}-03-14', 'hours': '2.5'}]}
+    body = {'trainerId': course.guide.pk, 'level': 4, 'iban': 'DE02 1203 0000 0000 2020 51',
+            'days': [{'date': f'{NEXT}-03-14', 'hours': '2.5'}]}
     response = client_for(course.guide).post(
         f'/api/frontend/instructions/{course.pk}/claim/', body, format='json', HTTP_ACCEPT='application/pdf',
     )
@@ -349,3 +351,13 @@ def test_claims_once_done_or_moved(course, state_name):
     course.state = state(state_name)
     course.save()
     assert client_for(course.guide).get(f'/api/frontend/instructions/{course.pk}/claim/').status_code == 200
+
+
+def test_no_pdf_without_an_iban(course):
+    body = {'trainerId': course.guide.pk, 'level': 4, 'iban': ' '}
+    url = f'/api/frontend/instructions/{course.pk}/claim/'
+    response = client_for(course.guide).post(url, body, format='json', HTTP_ACCEPT='application/pdf')
+    assert response.status_code == 400
+    assert response.json()['iban'] == ['Bitte die IBAN angeben.']
+    # Die Vorschau rechnet auch ohne.
+    assert client_for(course.guide).post(url, body, format='json').status_code == 200
