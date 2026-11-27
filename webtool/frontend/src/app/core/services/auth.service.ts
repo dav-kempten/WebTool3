@@ -68,6 +68,11 @@ export class AuthService {
   /** Ab Geschäftsstelle: TN-Gebühr, KV-Verlinkung, Homepage-Hinweise. */
   readonly isOfficeOrAbove = computed(() => this.permission().permissionLevel >= PermissionLevel.staff);
 
+  /** Nur der Administrator (is_superuser): schaltet Funktionen im Beta-Test an und ab. */
+  readonly isAdministrator = computed(
+    () => this.permission().permissionLevel === PermissionLevel.administrator,
+  );
+
   /**
    * Resolves once the server has said who owns the session cookie (or that the
    * request failed). Until then a new tab looks anonymous although the cookie

@@ -16,6 +16,7 @@ import {
 } from '../../shared/dialogs/session-create-dialog/session-create-dialog';
 import { RequirementPanel } from './requirement-panel/requirement-panel';
 import { SupportBox } from './support-box/support-box';
+import { BetaPanel } from './beta-panel/beta-panel';
 
 interface DashboardTile {
   label: string;
@@ -50,6 +51,7 @@ const MY_EVENT_STATES: number[] = getStatesOfGroup(StatesGroup.Active);
     SessionCreateDialog,
     RequirementPanel,
     SupportBox,
+    BetaPanel,
   ],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss',
@@ -73,6 +75,9 @@ export class Dashboard {
    * nothing to report from here.
    */
   readonly canAskForSupport = this.canCreate;
+
+  /** Die Schalter der Funktionen im Beta-Test sieht nur der Administrator. */
+  readonly isAdministrator = this.auth.isAdministrator;
 
   readonly showCreateTour = signal(false);
   readonly showCreateInstruction = signal(false);

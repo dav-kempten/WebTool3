@@ -12,11 +12,17 @@ import pytest
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
-from server import claims
+from server import claims, features
 from server.models import Guide, Qualification, QualificationGroup, UserQualification
 from server.tests.helpers import NEXT, day, post_course, post_tour, put
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def claim_enabled(db):
+    """Die Abrechnung steht im Beta-Test hinter einem Schalter (server/features.py)."""
+    features.switch(features.CLAIM, True, None)
 
 
 def compute(kind, level=1, **data):
@@ -241,6 +247,15 @@ def test_invalid_iban_is_rejected_and_a_valid_one_formatted(course):
 def test_others_may_not_claim(tour):
     stranger = make_guide('fremd')
     assert client_for(stranger).get(f'/api/frontend/tours/{tour.pk}/claim/').status_code == 403
+
+
+def test_nobody_claims_while_the_switch_is_off(tour):
+    """Auch die Geschäftsstelle nicht, die sonst für jeden abrechnen darf."""
+    features.switch(features.CLAIM, False, None)
+    for user in (tour.guide, make_guide('buero', is_staff=True)):
+        response = client_for(user).get(f'/api/frontend/tours/{tour.pk}/claim/')
+        assert response.status_code == 403
+        assert 'nicht freigeschaltet' in response.json()['detail']
 
 
 def test_trainers_claim_only_for_themselves(tour):

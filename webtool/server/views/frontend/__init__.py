@@ -13,4 +13,5 @@ from .instructioncalendar import InstructioncalendarViewSet
 from .guides import GuideViewSet
 from .requirements import RequirementViewSet
 from .support import SupportViewSet
+from .features import FeatureViewSet
 from .urls import router as frontend_router

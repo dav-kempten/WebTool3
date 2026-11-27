@@ -108,6 +108,10 @@
   @if (canAskForSupport()) {
     <avk-support-box class="avk-dashboard-support" />
   }
+
+  @if (isAdministrator()) {
+    <avk-beta-panel class="avk-dashboard-beta" />
+  }
 </section>
 
 <avk-tour-create-dialog [(visible)]="showCreateTour" />

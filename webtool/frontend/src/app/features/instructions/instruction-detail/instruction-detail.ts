@@ -48,6 +48,7 @@ import { ValuesStore } from '../../../core/stores/values.store';
 import { NamesStore } from '../../../core/stores/names.store';
 import { EventsStore } from '../../../core/stores/events.store';
 import { AuthService } from '../../../core/services/auth.service';
+import { FeatureKey, FeatureService } from '../../../core/services/feature.service';
 import { AutoSaveService } from '../../../core/services/auto-save.service';
 import { BreadcrumbService } from '../../../core/layout/breadcrumb.service';
 import { Instruction } from '../../../models/instruction';
@@ -109,6 +110,7 @@ export class InstructionDetail {
   private names = inject(NamesStore);
   private events = inject(EventsStore);
   private auth = inject(AuthService);
+  private features = inject(FeatureService);
   private confirm = inject(ConfirmationService);
   private fb = inject(FormBuilder);
   private destroyRef = inject(DestroyRef);
@@ -193,8 +195,15 @@ export class InstructionDetail {
    */
   readonly isOffice = this.auth.isOfficeOrAbove;
 
-  /** Abrechnen dürfen Leitung und Team sowie die Geschäftsstelle (das Backend prüft es noch einmal). */
+  /**
+   * Abrechnen dürfen Leitung und Team sowie die Geschäftsstelle (das Backend
+   * prüft es noch einmal) -- solange die Abrechnung im Beta-Test steckt, nur
+   * wenn der Administrator sie freigeschaltet hat.
+   */
   readonly canClaim = computed(() => {
+    if (!this.features.isEnabled(FeatureKey.claim)) {
+      return false;
+    }
     const item = this.instruction();
     const me = this.auth.permission().guideId;
     return this.isOffice() || this.isOwner() || (!!item && me != null && item.teamIds.includes(me));

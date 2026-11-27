@@ -21,6 +21,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.template.defaultfilters import date as date_format
 from rest_framework import serializers
 
+from server import features
+
 LEITFADEN = 'Abrechnungsleitfaden der Sektion, Stand August 2025; Formular Version 1/2026'
 
 # --- Sätze ------------------------------------------------------------------
@@ -600,6 +602,9 @@ def respond(request, activity, kind):
     from django.http import HttpResponse, JsonResponse
     from rest_framework.exceptions import PermissionDenied
     from rest_framework.response import Response
+
+    if not features.is_enabled(features.CLAIM):
+        raise PermissionDenied('Die Abrechnung ist derzeit nicht freigeschaltet.')
 
     if not may_claim(request.user, activity):
         raise PermissionDenied('Abrechnen können nur Leitung und Team der Veranstaltung sowie die Geschäftsstelle.')
