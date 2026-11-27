@@ -76,11 +76,14 @@ export class Dashboard {
   readonly canCreate = this.auth.isGuideOrAbove;
 
   /**
-   * The support box is for the people who work with the tool — trainers,
-   * coordinators and the office. Someone merely logged in without a role has
-   * nothing to report from here.
+   * Die Supportbox ist für Trainer (und Fachbereichssprecher): Ihre Nachricht
+   * geht an die Geschäftsstelle, die sie also nicht selbst braucht, ebenso
+   * wenig die Administration. Wer ohne Rolle angemeldet ist, hat von hier
+   * nichts zu melden.
    */
-  readonly canAskForSupport = this.canCreate;
+  readonly canAskForSupport = computed(
+    () => this.auth.isGuideOrAbove() && !this.auth.isOfficeOrAbove(),
+  );
 
   /** Die Schalter der Funktionen im Beta-Test sieht nur der Administrator. */
   readonly isAdministrator = this.auth.isAdministrator;
