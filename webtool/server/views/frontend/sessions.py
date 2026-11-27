@@ -10,6 +10,9 @@ from server.views.frontend import locks
 from server.serializers.client.activity import ActivitySerializer
 from server.serializers.frontend.sessions import SessionListSerializer, SessionSerializer
 
+# Die Gruppe der Events, im Frontend ein eigener Abschnitt (/events).
+EVENTS_COLLECTIVE_CODE = 'EVT'
+
 
 class IsOwnerOrReadOnly(permissions.BasePermission):
     """
@@ -24,7 +27,10 @@ class IsOwnerOrReadOnly(permissions.BasePermission):
             collective_id = int(collective_id)
         except (TypeError, ValueError):
             return False
-        return Collective.objects.filter(pk=collective_id, managers__user=user).exists()
+        # Events (Gruppe EVT) legt nur die Geschäftsstelle an und bearbeitet sie,
+        # auch wenn jemand als Gruppenleiter eingetragen wäre.
+        return Collective.objects.filter(pk=collective_id, managers__user=user) \
+            .exclude(category__code=EVENTS_COLLECTIVE_CODE).exists()
 
     def has_permission(self, request, view):
         locks.refuse_upsert(request)
