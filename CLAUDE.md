@@ -39,9 +39,9 @@ WebTool3/
 │               ├── dashboard/
 │               ├── tours/        # tour-list, tour-detail
 │               ├── instructions/ # Courses: instruction-list, instruction-detail
-│               ├── sessions/     # Group dates: session-list, session-detail
-│               ├── guides/       # Trainers — components exist, route still stubbed
-│               └── coming-soon/  # Placeholder for /talks and /trainers
+│               ├── youth/        # /youth: Jugend on Tour + youth-flagged sessions/events, youth requirement panel
+│               ├── sessions/     # Group dates: session-list, session-detail (also /events: the group EVT)
+│               └── guides/       # Trainers — components exist, route still stubbed
 ├── pyproject.toml         # Python dependencies (managed with uv)
 └── docker-compose.yml     # Local dev: PostgreSQL + Django
 ```
@@ -134,6 +134,13 @@ Things to know about the setup:
 - **The image installs exact versions from `uv.lock`**, including the `dev` group
   with pytest — the same Django as production. After changing dependencies, run
   `uv lock` and rebuild: `docker compose build web && docker compose up -d web`.
+- **The image carries TeX Live, Ghostscript and poppler**, so the printout, the
+  claim ("Abrechnung", `server/claims.py`) and the PDF tests work locally too.
+  Locally that is TeX Live 2025, the server runs 2022 with fewer packages: try a
+  template with a new package on the server before relying on it. The server has
+  Ghostscript (`gs`) but **no poppler**: `server/receipts.py` uses Ghostscript and
+  Pillow to compact the claim PDF and attach uploaded receipts (at most 300 kB in
+  all), never `pdftoppm`.
 - **`--ds=config.settings.test` sits in `addopts`**, because the container sets
   `DJANGO_SETTINGS_MODULE=config.settings.local` through `.env`, which would
   otherwise take precedence.
@@ -164,8 +171,9 @@ generated, gitignored `src/app/build-info.ts`.
 
 The timestamp is only refreshed by `npm run package` (the script runs with
 `--stamp`), so it names the state that was shipped rather than the last local
-build. The `prebuild`/`prestart`/`pretest` hooks run it without arguments,
-which only creates the file when it is missing. Bump the minor version
+build. The `prebuild`/`prestart`/`pretest` hooks run it without arguments:
+they keep the version in step with `package.json` but leave the timestamp
+alone, and create the file only when it is missing. Bump the minor version
 whenever a new ZIP goes to the server.
 
 ```bash

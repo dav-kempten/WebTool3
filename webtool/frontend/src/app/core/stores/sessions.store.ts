@@ -18,9 +18,11 @@ import { EMPTY, pipe, switchMap, tap } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { SessionService, CreateSessionPayload } from '../services/session.service';
 import { EventsStore } from './events.store';
+import { ValuesStore } from './values.store';
+import { sessionSection } from '../../models/value';
 import { Session, SessionSummary, RawSession } from '../../models/session';
 import { Event } from '../../models/event';
-import { SaveError, describeSaveError } from '../../shared/util/save-error';
+import { SaveError, describeSaveError, describeSaveErrors } from '../../shared/util/save-error';
 
 interface SessionsState {
   summaries: SessionSummary[];
@@ -38,6 +40,10 @@ export const SessionsStore = signalStore(
     sessionById: store.entityMap,
   })),
   withMethods((store) => {
+    // Events (Gruppe EVT) haben ihren eigenen Abschnitt /events.
+    const values = inject(ValuesStore);
+    const sectionOf = (collectiveId: number | undefined) =>
+      sessionSection(collectiveId, values.collectives());
     const service = inject(SessionService);
     const eventsStore = inject(EventsStore);
     const router = inject(Router);
@@ -65,6 +71,8 @@ export const SessionsStore = signalStore(
       delete flat['id'];
       delete flat['reference'];
       flat['stateId'] = 1;
+      // Das Öffnungsdatum gehört zum alten Termin; der Haken "Gruppe on Tour" bleibt.
+      flat['openFrom'] = null;
       return { ...flat, session };
     }
 
@@ -119,7 +127,7 @@ export const SessionsStore = signalStore(
             tap((created) => {
               if (created.id !== 0) {
                 loadSummaries();
-                void router.navigate(['sessions', created.id]);
+                void router.navigate([sectionOf(created.collectiveId), created.id]);
               } else {
                 messages.add({
                   severity: 'error',
@@ -145,7 +153,7 @@ export const SessionsStore = signalStore(
                 tap((created) => {
                   if (created.id !== 0) {
                     loadSummaries();
-                    void router.navigate(['sessions', created.id]);
+                    void router.navigate([sectionOf(created.collectiveId), created.id]);
                   } else {
                     messages.add({
                       severity: 'error',
@@ -167,9 +175,13 @@ export const SessionsStore = signalStore(
           service.deleteSession(id).pipe(
             tap((ok) => {
               if (ok) {
+                const section = sectionOf(
+                  store.entityMap()[id]?.collectiveId ??
+                    store.summaries().find((s) => s.id === id)?.collectiveId,
+                );
                 patchState(store, removeEntity(id));
                 loadSummaries();
-                void router.navigate(['sessions']);
+                void router.navigate([section]);
               }
             }),
           ),
@@ -177,13 +189,15 @@ export const SessionsStore = signalStore(
       ),
     );
 
-    const save = rxMethod<{ session: Session; silent?: boolean }>(
+    const save = rxMethod<{ session: Session; silent?: boolean; onSaved?: () => void }>(
       pipe(
-        switchMap(({ session, silent }) =>
+        switchMap(({ session, silent, onSaved }) =>
           service.upsertSession(session.id, buildSaveBody(session)).pipe(
             tap(({ data, errors }) => {
               if (data) {
                 patchState(store, setEntity(rawToEntity(data)), { lastSaveErrors: [] });
+                // Runs only after a successful save, e.g. to open the homepage preview.
+                onSaved?.();
                 loadSummaries();
                 if (!silent) {
                   messages.add({
@@ -209,8 +223,38 @@ export const SessionsStore = signalStore(
       ),
     );
 
+    /** Fertig → In Arbeit, so the guide can edit again; `onDone` runs after success. */
+    const reopen = rxMethod<{ id: number; onDone?: () => void }>(
+      pipe(
+        switchMap(({ id, onDone }) =>
+          service.reopenSession(id).pipe(
+            tap(({ data, errors }) => {
+              if (data) {
+                patchState(store, setEntity(rawToEntity(data)), { lastSaveErrors: [] });
+                loadSummaries();
+                onDone?.();
+                messages.add({
+                  severity: 'success',
+                  summary: 'Wieder in Arbeit',
+                  detail: 'Der Gruppentermin kann wieder bearbeitet werden.',
+                });
+              } else {
+                messages.add({
+                  severity: 'error',
+                  summary: 'Zurücksetzen fehlgeschlagen',
+                  detail: describeSaveErrors(errors, 'Bitte die Seite neu laden.'),
+                  life: 10000,
+                });
+              }
+            }),
+          ),
+        ),
+      ),
+    );
+
     return {
       loadSummaries,
+      reopen,
       ensureSummaries(): void {
         if (!store.summariesLoaded()) {
           loadSummaries();
@@ -223,6 +267,7 @@ export const SessionsStore = signalStore(
           guideId: changes.guideId,
           speaker: changes.speaker,
           ladiesOnly: changes.ladiesOnly,
+          youth: changes.youth,
           stateId: changes.stateId,
         } as Partial<SessionSummary>);
       },
@@ -232,7 +277,10 @@ export const SessionsStore = signalStore(
         // the summary instead of waiting for the next save.
         const session = store.entities().find((s) => s.sessionId === id);
         if (session) {
-          syncSummary(session.id, { title: changes.title } as Partial<SessionSummary>);
+          syncSummary(session.id, {
+            title: changes.title,
+            startDate: changes.startDate,
+          } as Partial<SessionSummary>);
         }
       },
       create,

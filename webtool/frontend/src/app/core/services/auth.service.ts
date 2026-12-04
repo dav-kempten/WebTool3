@@ -37,10 +37,6 @@ export class AuthService {
   readonly user = this.userSignal.asReadonly();
   readonly isLoggedIn = computed(() => !!this.userSignal().id);
   readonly isLoggedOut = computed(() => !this.isLoggedIn());
-  readonly isAdministrator = computed(() => this.userSignal().role === Role.administrator);
-  readonly isStaff = computed(() => this.userSignal().role === Role.staff);
-  readonly isCoordinator = computed(() => this.userSignal().role === Role.coordinator);
-  readonly isGuide = computed(() => this.userSignal().role === Role.guide);
   readonly guideId = computed(() => this.userSignal().id);
 
   /** Permission level + guide id derived from the current user's role. */
@@ -52,7 +48,48 @@ export class AuthService {
     return { permissionLevel: convertRole(user.role), guideId: user.id };
   });
 
+  /*
+   * Die Rechteprüfungen der Seiten — hier an einer Stelle, damit "Staff" nicht
+   * auf der einen Seite die Geschäftsstelle und auf der anderen schon die
+   * Fachbereichssprecher meint. Jede Stufe schließt die höheren ein.
+   */
+
+  /** Genau Trainer, ohne weitergehende Rechte: sieht nur die eigenen Touren und Kurse. */
+  readonly isGuideOnly = computed(() => this.permission().permissionLevel === PermissionLevel.guide);
+
+  /** Ab Trainer: alle, die mit dem Tool arbeiten (Anlegen, Support, eigene Termine). */
+  readonly isGuideOrAbove = computed(() => this.permission().permissionLevel >= PermissionLevel.guide);
+
+  /** Ab Fachbereichssprecher: sieht und bearbeitet alle Touren, Kurse, Gruppen und Trainer. */
+  readonly isCoordinatorOrAbove = computed(
+    () => this.permission().permissionLevel >= PermissionLevel.coordinator,
+  );
+
+  /** Ab Geschäftsstelle: TN-Gebühr, KV-Verlinkung, Homepage-Hinweise. */
+  readonly isOfficeOrAbove = computed(() => this.permission().permissionLevel >= PermissionLevel.staff);
+
+  /** Nur der Administrator (is_superuser): schaltet Funktionen im Beta-Test an und ab. */
+  readonly isAdministrator = computed(
+    () => this.permission().permissionLevel === PermissionLevel.administrator,
+  );
+
+  /**
+   * Resolves once the server has said who owns the session cookie (or that the
+   * request failed). Until then a new tab looks anonymous although the cookie
+   * may be valid, so the route guards wait for it before sending to /login.
+   */
+  readonly ready: Promise<void>;
+  private markReady: () => void = () => undefined;
+  /** True once `ready` has resolved, for synchronous checks. */
+  readonly checked = signal(false);
+
   constructor() {
+    this.ready = new Promise<void>((resolve) => {
+      this.markReady = () => {
+        this.checked.set(true);
+        resolve();
+      };
+    });
     this.refresh();
   }
 
@@ -66,9 +103,11 @@ export class AuthService {
     this.http.get<RawUser>('/api/login/').subscribe({
       next: (rawUser) => {
         this.setUser(rawUser && rawUser.id ? convertUser(rawUser) : ANONYMOUS_USER);
+        this.markReady();
       },
       error: () => {
         /* keep what sessionStorage restored */
+        this.markReady();
       },
     });
   }
@@ -92,10 +131,17 @@ export class AuthService {
       );
   }
 
-  logout(): void {
+  /** `done` runs once the server has ended the session (or the request failed). */
+  logout(done?: () => void): void {
     this.http.post<void>('/api/logout/', {}).subscribe({
-      next: () => this.setUser(ANONYMOUS_USER),
-      error: () => this.setUser(ANONYMOUS_USER),
+      next: () => {
+        this.setUser(ANONYMOUS_USER);
+        done?.();
+      },
+      error: () => {
+        this.setUser(ANONYMOUS_USER);
+        done?.();
+      },
     });
   }
 

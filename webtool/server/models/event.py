@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+import re
+
 from django.db import models
 from django.template.defaultfilters import date, time
 
@@ -8,6 +10,17 @@ from .approximate import Approximate
 from .mixins import SeasonMixin, DescriptionMixin
 from .time_base import TimeMixin
 from . import fields
+
+#: Ein von Hand vorangestelltes "Treffpunkt:" im Feld, das die Beschriftung verdoppeln würde.
+RENDEZVOUS_LABEL = re.compile(r'^\s*Treffpunkt\s*:\s*', re.IGNORECASE)
+
+#: Dasselbe für die beschrifteten Orte eines Kurstermins (Event.places()),
+#: samt der früher gebräuchlichen Namen für Kursort und Übernachtung.
+PLACE_LABELS = {
+    'Treffpunkt': RENDEZVOUS_LABEL,
+    'Kursort': re.compile(r'^\s*(Kursort|Ausgangspunkt|Ausgangsort)\s*:\s*', re.IGNORECASE),
+    'Übernachtung': re.compile(r'^\s*(Übernachtung|Übernachtungsort|Ort)\s*:\s*', re.IGNORECASE),
+}
 
 
 class EventManager(models.Manager):
@@ -129,6 +142,12 @@ class Event(SeasonMixin, TimeMixin, DescriptionMixin, models.Model):
         blank=True, default=False
     )
 
+    overnight = models.BooleanField(
+        'Übernachtungstour',
+        db_index=True,
+        blank=True, default=False
+    )
+
     new = models.BooleanField(
         'Markierung für Neue Veranstaltungen',
         db_index=True,
@@ -238,9 +257,16 @@ class Event(SeasonMixin, TimeMixin, DescriptionMixin, models.Model):
             return date(self.start_date, "d.m." + y)
         return "{0} - {1}".format(date(self.start_date, "d.m." + y), date(self.end_date, "d.m." + y))
 
-    def departure(self):
+    def departure(self, with_places=True, labelled=False):
         """
             {start_date}, {start_time}, {rendezvous}, Heimkehr am {end_date} gegen {end_time} Uhr
+            {start_date}, {start_time}, Treffpunkt: {rendezvous}, Heimkehr …  (labelled=True)
+
+        :param with_places: False lässt den Treffpunkt weg, damit ihn der
+            Aufrufer als eigene, beschriftete Angabe ausgeben kann.
+        :param labelled: True schreibt "Treffpunkt: " vor den Treffpunkt
+            (Abfahrt einer Tour). Ein schon im Feld stehendes "Treffpunkt:"
+            wird dabei nicht verdoppelt.
         """
         season_year = int(self.season.name)
         with_year = season_year != self.start_date.year or (self.end_date and season_year != self.end_date.year)
@@ -270,8 +296,11 @@ class Event(SeasonMixin, TimeMixin, DescriptionMixin, models.Model):
             end_time = ''
 
         departure = "{}, {}".format(start_date, start_time)
-        if self.rendezvous:
-            departure = "{}, {}".format(departure, self.rendezvous)
+        if with_places and self.rendezvous:
+            rendezvous = self.rendezvous
+            if labelled:
+                rendezvous = "Treffpunkt: {}".format(RENDEZVOUS_LABEL.sub('', rendezvous))
+            departure = "{}, {}".format(departure, rendezvous)
         if end_time:
             departure = "{}, Heimkehr".format(departure)
             if end_date:
@@ -279,12 +308,17 @@ class Event(SeasonMixin, TimeMixin, DescriptionMixin, models.Model):
             departure = "{} gegen {} Uhr".format(departure, end_time)
         return departure
 
-    def appointment(self):
+    def appointment(self, with_places=True):
         """
             {start_date}, {start_time} Uhr, {name}, {location}, {rendezvous}
             {start_date}, {start_time} bis {end_time} Uhr, {name}, {location}, {rendezvous}
             {start_date}, {start_time} Uhr bis {end_date}, {end_time} Uhr, {name}, {location}, {rendezvous}
             {start_date}, {start_time} Uhr bis {end_date}, {name}, {location}, {rendezvous}
+            {start_date}, {approximate}, {name}, {location}, {rendezvous}
+            {start_date} bis {end_date}, {name}, {location}, {rendezvous}  (ohne Start- und Tageszeit)
+
+        :param with_places: False lässt Übernachtungsort und Treffpunkt weg,
+            damit sie der Aufrufer als eigene, beschriftete Angaben ausgeben kann.
         """
         appointment = ''
         season_year = int(self.season.name)
@@ -322,15 +356,52 @@ class Event(SeasonMixin, TimeMixin, DescriptionMixin, models.Model):
                     appointment = "{} bis {} Uhr".format(appointment, end_time)
             else:
                 appointment = "{} Uhr".format(appointment)
-        if approximate:
+        elif approximate:
             appointment = "{}, {}".format(start_date, approximate)
+        else:
+            # Weder Startzeit noch Tageszeit: dann wenigstens das Datum, statt
+            # mit ", Langtitel" zu beginnen.
+            appointment = start_date
+            if end_date and self.end_date != self.start_date:
+                appointment = "{} bis {}".format(appointment, end_date)
         if self.name:
             appointment = "{}, {}".format(appointment, self.name)
-        if self.location:
+        if with_places and self.location:
             appointment = "{}, {}".format(appointment, self.location)
-        if self.rendezvous:
+        if with_places and self.rendezvous:
             appointment = "{}, {}".format(appointment, self.rendezvous)
         return appointment
+
+    def places(self):
+        """
+        Treffpunkt, Kursort und Übernachtung eines Kurstermins, jeweils mit der
+        Bezeichnung, unter der sie auf der Homepage stehen — dieselben wie im
+        Termin-Dialog des Frontends. Leere Felder fehlen. Hat jemand die
+        Bezeichnung selbst ins Feld geschrieben ("Treffpunkt: Parkplatz"), fällt
+        sie weg, damit sie nicht doppelt erscheint.
+
+        :return: Liste von (Bezeichnung, Wert)
+        """
+        places = []
+        for label, value in (
+            ('Treffpunkt', self.rendezvous),
+            ('Kursort', self.source),
+            ('Übernachtung', self.location),
+        ):
+            value = PLACE_LABELS[label].sub('', value or '')
+            if value:
+                places.append((label, value))
+        return places
+
+    def homepage_appointment(self):
+        """
+        Ein weiterer Kurstermin als eine Zeile, die Orte beschriftet:
+        "21.3., 9 bis 16 Uhr, Praxistag, Treffpunkt: …, Kursort: …, Übernachtung: …"
+        (reiner Text — escapen bzw. texifizieren muss der Aufrufer).
+        """
+        return ', '.join(
+            [self.appointment(with_places=False)] + ['{}: {}'.format(label, value) for label, value in self.places()]
+        )
 
     def prefixed_date(self, prefix, formatter, with_year=False):
         """

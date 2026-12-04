@@ -1,0 +1,34 @@
+<p-card>
+  <div class="avk-beta-head">
+    <h2>Funktionen im Beta-Test</h2>
+    <span class="avk-beta-sub">Nur für Administratoren sichtbar. Ein Schalter gilt sofort für alle.</span>
+  </div>
+
+  @if (features().length) {
+    <ul class="avk-beta-list">
+      @for (feature of features(); track feature.key) {
+        <li>
+          <label [for]="'avk-beta-' + feature.key">
+            <span class="avk-beta-name">{{ feature.name }}</span>
+            <span class="avk-beta-desc">{{ feature.description }}</span>
+          </label>
+          <p-toggleswitch
+            [inputId]="'avk-beta-' + feature.key"
+            [ngModel]="feature.enabled"
+            (ngModelChange)="switch(feature.key, $event)"
+            [disabled]="saving() === feature.key"
+          />
+        </li>
+      }
+    </ul>
+  } @else {
+    <p class="avk-beta-empty">Zur Zeit ist keine Funktion im Beta-Test.</p>
+  }
+
+  @if (failed()) {
+    <p class="avk-beta-error">
+      <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+      {{ failed() }}
+    </p>
+  }
+</p-card>

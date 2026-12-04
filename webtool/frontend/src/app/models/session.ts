@@ -10,6 +10,12 @@ export interface Session {
   collectiveId: number;
   sessionId: number;
   ladiesOnly: boolean;
+  /** Termin mit Jugendbezug; bei Jugendgruppen immer gesetzt. */
+  youth: boolean;
+  /** "Gruppe on Tour": offen für Teilnehmende außerhalb der Gruppe ab `openFrom`. */
+  groupOnTour: boolean;
+  /** ISO-Datum; die Homepage nennt es nur zusammen mit `groupOnTour`. */
+  openFrom: string | null;
   categoryIds: number[];
   miscCategory: string;
   equipmentIds: number[];
@@ -29,10 +35,13 @@ export interface SessionSummary {
   id: number;
   reference: string;
   title: string;
+  startDate: string;
   guideId: number;
   speaker: string;
   collectiveId: number;
   ladiesOnly: boolean;
+  /** Termin mit Jugendbezug; bei Jugendgruppen immer gesetzt. */
+  youth: boolean;
   stateId: number;
   url: string;
 }

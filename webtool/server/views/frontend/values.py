@@ -168,6 +168,7 @@ class _Values(object):
                 name=collective.name,
                 managers=[m.pk for m in collective.managers.all()],
                 description=collective.description,
+                youth=collective.youth,
             )
             for collective in Collective.objects
             .exclude(deprecated=True)

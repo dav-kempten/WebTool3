@@ -8,6 +8,7 @@ from server.models.tour import Tour
 from server.models.requirement import Requirement
 from server.models.equipment import Equipment
 from server.models.calendar import Calendar, Anniversary, Vacation
+from server.models.claim import ClaimRates, ClimbingPrice, ClimbingPrices
 from server.user_admin import UserAdmin
 from server.event_admin import InstructionAdmin, TourAdmin
 from server.inlines import RoleInline
@@ -36,6 +37,8 @@ class RoleAdmin(admin.ModelAdmin):
 class CollectiveAdmin(admin.ModelAdmin):
     # The roles of a group can be edited right on the group as well.
     inlines = (RoleInline,)
+    list_display = ('__str__', 'youth')
+    list_filter = ('youth',)
 
 
 class RequirementAdmin(admin.ModelAdmin):
@@ -93,3 +96,55 @@ admin.site.register(Topic)
 
 # Saisonplanung
 admin.site.register(Requirement, RequirementAdmin)
+
+
+# Abrechnung: die Sätze, ein Stand je "gültig ab" (server/claims.py).
+class ClaimRatesAdmin(admin.ModelAdmin):
+    list_display = ('valid_from', 'name', 'tour_short', 'tour_long', 'night_flat', 'km_car')
+    fieldsets = (
+        (None, {
+            'fields': ('valid_from', 'name'),
+            'description': 'Jede Abrechnung rechnet mit dem Stand, der am Tag der Veranstaltung galt. '
+                           'Für eine Änderung der Sätze bitte einen neuen Stand mit neuem „Gültig ab“ anlegen '
+                           '(„Sichern als neu“) statt diesen zu ändern – so bleiben frühere Abrechnungen '
+                           'nachvollziehbar. Gruppentermine rechnen mit den Sätzen der Touren.',
+        }),
+        ('Tourenbetrieb und Gruppentermine', {'fields': (('tour_short', 'tour_long'),)}),
+        ('Ausbildung (Kurse) nach Kategorie', {'fields': (
+            ('course_1_hourly', 'course_1_short', 'course_1_long'),
+            ('course_2_hourly', 'course_2_short', 'course_2_long'),
+            ('course_3_hourly', 'course_3_short', 'course_3_long'),
+            ('course_4_hourly', 'course_4_short', 'course_4_long'),
+            'preliminary',
+        )}),
+        ('Übernachtung', {'fields': (('night_flat', 'night_max'),)}),
+        ('Fahrtkosten', {'fields': (('km_car', 'km_bike', 'km_passenger'), ('bahncard25', 'bahncard50'))}),
+    )
+    save_as = True
+
+
+admin.site.register(ClaimRates, ClaimRatesAdmin)
+
+
+# Abrechnung Kletterschule: die Preisliste, ein Stand je "gültig ab" (server/climbing.py).
+class ClimbingPriceInline(admin.TabularInline):
+    model = ClimbingPrice
+    fields = ('order', 'label', 'amount', 'unit', 'requirement')
+    extra = 1
+
+
+class ClimbingPricesAdmin(admin.ModelAdmin):
+    list_display = ('valid_from', 'name')
+    fields = ('valid_from', 'name')
+    inlines = (ClimbingPriceInline, )
+    save_as = True
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        form.base_fields['valid_from'].help_text = (
+            'Gilt für Kurse ab diesem Tag. Für neue Preise bitte einen neuen Stand anlegen („Sichern als neu“ '
+            'übernimmt die Posten) statt diesen zu ändern – so bleiben frühere Abrechnungen nachvollziehbar.')
+        return form
+
+
+admin.site.register(ClimbingPrices, ClimbingPricesAdmin)

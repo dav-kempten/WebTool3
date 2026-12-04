@@ -4,12 +4,13 @@ import os
 import uuid
 import shutil
 import tempfile
-from subprocess import DEVNULL, run
-
 from requests import request
 import dramatiq
 
+from server.latex import compile_latex
+
 BOOKLET_URL = 'https://webtool.dav-kempten.de/api/client/booklets/'
+BOOKLET_DIR = '/var/www/webtool/booklets/'
 
 
 @dramatiq.actor
@@ -58,50 +59,28 @@ def create_booklet_pdf(pk):
         print(f'Booklet {pk} not available')
         return
 
-    content = booklet.render_source()
-    transformer = booklet.render_transformer()
-    result = os.path.join('/var/www/webtool/booklets/', f'{pk}.pdf')
+    # Every path below ends in "done" or "failed". Before, a first LaTeX run
+    # without a PDF set no status at all, so the booklet stayed "pending" and
+    # the homepage waited for good (that is how a missing soul.sty hid).
+    status = Booklet.STATUS_FAILED
+    try:
+        content = booklet.render_source()
+        transformer = booklet.render_transformer()
+        with tempfile.TemporaryDirectory() as tempdir:
+            # Twice, so the references resolve on the second run.
+            pdf = compile_latex(tempdir, 'content', content, runs=2, check_exit=True)
+            if pdf and booklet.format == Booklet.FORMAT_PRINT:
+                pdf = compile_latex(tempdir, 'booklet', transformer, runs=1, check_exit=False)
+            if pdf:
+                shutil.move(pdf, os.path.join(BOOKLET_DIR, f'{pk}.pdf'))
+                status = Booklet.STATUS_DONE
+                print(f'{booklet.format} booklet {pk} is ready for download', flush=True)
+    except Exception as e:
+        print(f'Booklet {pk} failed: {e!r}', flush=True)
 
-    with tempfile.TemporaryDirectory() as tempdir:
-        try:
-            filename = os.path.join(tempdir, 'content.tex')
-            with open(filename, 'x', encoding='utf-8') as f:
-                f.write(content)
-            latex_interpreter = 'pdflatex'
-            latex_command = f'cd "{tempdir}" && {latex_interpreter} -interaction=batchmode {os.path.basename(filename)}'
-            run(latex_command, shell=True, stdout=DEVNULL, stderr=DEVNULL)
-            if os.path.isfile(os.path.join(tempdir, 'content.pdf')):
-                process = run(latex_command, shell=True, stdout=DEVNULL, stderr=DEVNULL)
-                if process.returncode > 0:
-                    print(f'Not able to process {filename} with LaTex')
-                    booklet.status = Booklet.STATUS_FAILED
-                    booklet.save()
-                else:
-                    content_ok = os.path.isfile(os.path.join(tempdir, 'content.pdf'))
-                    if content_ok and booklet.format == Booklet.FORMAT_PRINT:
-                        filename = os.path.join(tempdir, 'booklet.tex')
-                        with open(filename, 'x', encoding='utf-8') as f:
-                            f.write(transformer)
-                        latex_command = f'cd "{tempdir}" && {latex_interpreter} -interaction=batchmode {os.path.basename(filename)}'
-                        run(latex_command, shell=True, stdout=DEVNULL, stderr=DEVNULL)
-                        if not os.path.isfile(os.path.join(tempdir, 'booklet.pdf')):
-                            print(f'Not able to process {filename} with LaTex')
-                            booklet.status = Booklet.STATUS_FAILED
-                            booklet.save()
-                        else:
-                            shutil.move(os.path.join(tempdir, 'booklet.pdf'), result)
-                            print(f'booklet {pk} is ready for download')
-                            booklet.status = Booklet.STATUS_DONE
-                            booklet.save()
-                    elif content_ok:
-                        shutil.move(os.path.join(tempdir, 'content.pdf'), result)
-                        print(f'content {pk} is ready for download')
-                        booklet.status = Booklet.STATUS_DONE
-                        booklet.save()
-        except Exception:
-            print('Exception occurred!')
-            booklet.status = Booklet.STATUS_FAILED
-            booklet.save()
+    booklet.status = status
+    booklet.save()
 
     db.connections.close_all()
     request('REFRESH', f'{BOOKLET_URL}{pk}/')
+

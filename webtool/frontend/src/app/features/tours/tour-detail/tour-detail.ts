@@ -12,6 +12,7 @@ import { DestroyRef } from '@angular/core';
 import {
   FormArray,
   FormBuilder,
+  FormControl,
   FormGroup,
   FormsModule,
   ReactiveFormsModule,
@@ -31,6 +32,11 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { TextareaModule } from 'primeng/textarea';
 import { TooltipModule } from 'primeng/tooltip';
 import { ResponsiveTooltip } from '../../../shared/directives/responsive-tooltip';
+import {
+  EventFields,
+  EventFieldsConfig,
+} from '../../../shared/components/event-fields/event-fields';
+import { TimeInput } from '../../../shared/components/time-input/time-input';
 import { ReadyChecklistDialog } from '../../../shared/dialogs/ready-checklist-dialog/ready-checklist-dialog';
 import { guardReadyState, spansSeveralDays } from '../../../shared/util/ready-guard';
 import { MessageModule } from 'primeng/message';
@@ -40,13 +46,14 @@ import { ToursStore } from '../../../core/stores/tours.store';
 import { TourService } from '../../../core/services/tour.service';
 import { ActivityPreview } from '../../../models/preview';
 import { HomepagePreviewDialog } from '../../../shared/dialogs/homepage-preview-dialog/homepage-preview-dialog';
+import { ClaimDialog } from '../../../shared/dialogs/claim-dialog/claim-dialog';
 import { ValuesStore } from '../../../core/stores/values.store';
 import { NamesStore } from '../../../core/stores/names.store';
 import { EventsStore } from '../../../core/stores/events.store';
 import { AuthService } from '../../../core/services/auth.service';
-import { PermissionLevel } from '../../../core/services/permission';
+import { FeatureKey, FeatureService } from '../../../core/services/feature.service';
 import { AutoSaveService } from '../../../core/services/auto-save.service';
-import { PdfExportService } from '../../../core/services/pdf-export.service';
+import { PrintoutService } from '../../../core/services/printout.service';
 import { BreadcrumbService } from '../../../core/layout/breadcrumb.service';
 import { Tour } from '../../../models/tour';
 import { Event } from '../../../models/event';
@@ -63,8 +70,8 @@ import {
 } from '../../../shared/util/validators';
 import { describeSaveErrorPath } from '../../../shared/util/save-error';
 import { EQUIPMENT_LIST_URL } from '../../../shared/util/links';
-import { lockStartTimeOrApproximate } from '../../../shared/util/event-time';
-import { States } from '../../../models/value';
+import { lockStartTimeOrApproximate, syncStartTimeLock } from '../../../shared/util/event-time';
+import { States, isYouthCategory } from '../../../models/value';
 
 type EventKind = 'tour' | 'deadline' | 'preliminary';
 
@@ -89,9 +96,12 @@ type EventKind = 'tour' | 'deadline' | 'preliminary';
     TextareaModule,
     TooltipModule,
     ResponsiveTooltip,
+    EventFields,
+    TimeInput,
     MessageModule,
     ReadyChecklistDialog,
     HomepagePreviewDialog,
+    ClaimDialog,
   ],
   providers: [AutoSaveService],
   templateUrl: './tour-detail.html',
@@ -107,10 +117,11 @@ export class TourDetail {
   private names = inject(NamesStore);
   private events = inject(EventsStore);
   private auth = inject(AuthService);
+  private features = inject(FeatureService);
   private confirm = inject(ConfirmationService);
   private fb = inject(FormBuilder);
   private destroyRef = inject(DestroyRef);
-  private pdf = inject(PdfExportService);
+  private printout = inject(PrintoutService);
   private breadcrumb = inject(BreadcrumbService);
   readonly autoSave = inject(AutoSaveService);
 
@@ -119,6 +130,11 @@ export class TourDetail {
   readonly category = computed(() =>
     this.values.categoryById().get(this.tour()?.categoryId ?? -1),
   );
+  /**
+   * Eine Jugendkategorie (Haupt- oder Zusatzkategorie) macht die Tour zu
+   * "Jugend on Tour" — das Häkchen steht dann fest, wie im Backend.
+   */
+  readonly youthByCategory = signal(false);
 
   /** Field labels from the most recent failed save, for an inline hint next to the auto-save status. */
   readonly saveErrorSummary = computed(() =>
@@ -130,35 +146,70 @@ export class TourDetail {
 
   // --- permissions ---
   private readonly permission = this.auth.permission;
-  readonly isOwner = computed(
-    () => this.permission().guideId === this.tour()?.guideId,
-  );
-  readonly canView = computed(() => {
-    const level = this.permission().permissionLevel;
-    if (level >= PermissionLevel.coordinator) {
-      return true;
-    }
-    if (level === PermissionLevel.guide) {
-      return this.isOwner();
-    }
-    return false;
+  /** Leitung oder Team: beide bearbeiten die Tour, solange sie "In Arbeit" ist. */
+  readonly isOwner = computed(() => {
+    const me = this.permission().guideId;
+    const tour = this.tour();
+    return me != null && !!tour && (tour.guideId === me || tour.teamIds.includes(me));
   });
+  readonly canView = computed(
+    () => this.auth.isCoordinatorOrAbove() || (this.auth.isGuideOnly() && this.isOwner()),
+  );
   /**
    * Nur die Geschäftsstelle (und Administration) sieht TN-Gebühr und
    * KV-Verlinkung. Die Formularfelder bleiben bestehen, damit die
    * gespeicherten Werte beim Speichern unverändert durchlaufen.
-   *
-   * Achtung: Das gleichnamige isStaff in den Gruppenterminen ist weiter
-   * gefasst und schließt Fachbereichssprecher ein — daher der eigene Name.
    */
-  readonly isOffice = computed(
-    () => this.permission().permissionLevel >= PermissionLevel.staff,
-  );
+  readonly isOffice = this.auth.isOfficeOrAbove;
 
-  /** Owner may only edit while the tour is still In Arbeit/Fertig (state <= 2). */
+  /**
+   * Abrechnen dürfen Leitung und Team sowie die Geschäftsstelle (das Backend
+   * prüft es noch einmal) -- solange die Abrechnung im Beta-Test steckt, nur
+   * wenn der Administrator sie freigeschaltet hat.
+   */
+  readonly canClaim = computed(() => {
+    if (!this.features.isEnabled(FeatureKey.claim)) {
+      return false;
+    }
+    return this.isOffice() || this.isOwner();
+  });
+  /**
+   * Abgerechnet wird erst, was durchgeführt oder verschoben ist -- maßgeblich ist der
+   * gespeicherte Status. Das Backend prüft dasselbe (claims.claimable).
+   */
+  readonly claimable = computed(() => {
+    const stateId = this.savedStateId() ?? this.tour()?.stateId;
+    return stateId === States.FINISHED || stateId === States.POSTPONED;
+  });
+  readonly showClaim = signal(false);
+
+  /**
+   * Trainer bearbeiten nur "In Arbeit"; mit "Fertig" übernimmt die
+   * Geschäftsstelle. Das Backend prüft dasselbe (views/frontend/locks.py).
+   * Maßgeblich ist der gespeicherte Status, nicht das Formular: sonst sperrte
+   * schon die Auswahl von "Fertig", bevor sie gespeichert ist.
+   */
   readonly locked = computed(
-    () => this.isOwner() && (this.tour()?.stateId ?? 0) > 2,
+    () =>
+      !this.isOffice() &&
+      (this.savedStateId() ?? this.tour()?.stateId ?? States.WORKING) !== States.WORKING,
   );
+  /** The state as last loaded from or saved to the backend. */
+  private readonly savedStateId = signal<number | undefined>(undefined);
+  /** Whether the forms are currently disabled by the lock (not by their own rules). */
+  private disabledByLock = false;
+
+  /** Every save goes through here, so the lock follows the stored state. */
+  private store(tour: Tour, silent: boolean, onSaved?: () => void): void {
+    this.tours.save({
+      tour,
+      silent,
+      onSaved: () => {
+        this.savedStateId.set(this.tour()?.stateId);
+        onSaved?.();
+      },
+    });
+  }
 
   // --- option lists ---
   readonly stateOptions = computed(() => {
@@ -185,6 +236,23 @@ export class TourDetail {
     this.values.categories().filter((c) => c.tour),
   );
   readonly approximateOptions = this.values.approximates;
+
+  /** Felder des Termin-Dialogs für den Tourtermin, siehe EventFields. */
+  readonly tourEventFields: EventFieldsConfig = {
+    titles: {
+      title: 'Kurztitel (max. 30 Zeichen) für die Darstellung im Tourenprogramm auf der Homepage',
+      name: 'Langtitel (max. 125 Zeichen) für die Detailansicht auf Homepage (kann mit dem Kurztitel übereinstimmen)',
+    },
+    approximate: true,
+    endDate: 'Enddatum (nur angeben wenn die Veranstaltung länger als einen Tag dauert)',
+    sourceLabel: 'Ausgangspunkt',
+    locationLabel: 'Übernachtungsort',
+    checkboxes: ['lea', 'distal', 'publicTransport', 'shuttleService'],
+    distance: 'Gesamtfahrstrecke der Veranstaltung – Fahrten innerhalb der Tour bitte mitrechnen, auch wenn nur geschätzt',
+    link: true,
+    map: true,
+    description: { rows: 3, hint: 'Sonderzeichen: ● ○ ➘ ➚ „“ ½ ⅓ ⅔ ¼ ¾' },
+  };
   readonly nameOptions = computed(() =>
     this.names.nameById
       ? Array.from(this.names.nameById().values()).map((n) => ({
@@ -284,6 +352,30 @@ export class TourDetail {
     effect(() => {
       this.breadcrumb.setDetailTitle(this.tour()?.reference || null);
     });
+
+    // A locked tour is read-only: every field greys out, the event dialogs
+    // included, and a disabled form is never valid, so the auto-save rests too.
+    // Re-enabled only when the lock goes away, since enable() also frees the
+    // start time/time of day pair, which is then locked again as before.
+    effect(() => {
+      const locked = this.locked();
+      const form = this.form();
+      const events = this.eventForms();
+      if (!form || !events) {
+        return;
+      }
+      if (locked) {
+        form.disable({ emitEvent: false });
+        events.disable({ emitEvent: false });
+        this.disabledByLock = true;
+      } else if (this.disabledByLock) {
+        form.enable({ emitEvent: false });
+        events.enable({ emitEvent: false });
+        // Only the tour itself carries the pair, see buildEventForm().
+        syncStartTimeLock(events.at(0));
+        this.disabledByLock = false;
+      }
+    });
   }
 
   private buildForms(tour: Tour, events: Event[]): void {
@@ -321,6 +413,22 @@ export class TourDetail {
     });
 
     this.needsExtraCategories.set((tour.categoryIds?.length ?? 0) > 0);
+    this.savedStateId.set(tour.stateId);
+
+    const isYouth = (id: number | null | undefined) =>
+      isYouthCategory(this.values.categoryById().get(id ?? -1));
+    const syncYouth = () => {
+      const { categoryId, categoryIds, youthOnTour } = group.getRawValue();
+      const forced = isYouth(categoryId) || (categoryIds ?? []).some(isYouth);
+      this.youthByCategory.set(forced);
+      if (forced && !youthOnTour) {
+        group.controls.youthOnTour.setValue(true);
+      }
+    };
+    syncYouth();
+    group.controls.categoryIds.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => syncYouth());
 
     guardReadyState(group.get('stateId')!, {
       current: () => this.tour()?.stateId,
@@ -356,6 +464,7 @@ export class TourDetail {
       location: [event.location],
       reservationService: [event.reservationService],
       lea: [event.lea],
+      overnight: [event.overnight],
       source: [event.source],
       link: [event.link],
       map: [event.map],
@@ -428,6 +537,19 @@ export class TourDetail {
    */
   readonly wantsShuttle = computed(() => this.eventRows()[0]?.shuttleService ?? false);
 
+  /**
+   * "Übernachtungstour" gehört zum Haupttermin, steht aber bei den
+   * Tourenspezifika. Das Feld hängt deshalb am Formular des Haupttermins.
+   */
+  readonly overnightControl = computed(
+    () => (this.eventForms()?.at(0)?.get('overnight') as FormControl | null) ?? null,
+  );
+
+  /** Der Auto-Save beobachtet nur das Tourformular, nicht die Terminformulare. */
+  markTourDirty(): void {
+    this.form()?.markAsDirty();
+  }
+
   /** Download offered once "Ausrüstungsbedarf Tour" is ticked. */
   readonly equipmentListUrl = EQUIPMENT_LIST_URL;
 
@@ -447,14 +569,14 @@ export class TourDetail {
 
   addPreliminary(): void {
     const tour = this.tour();
-    if (tour) {
+    if (tour && !this.locked()) {
       this.tours.addPreliminary(tour);
     }
   }
 
   removePreliminary(): void {
     const tour = this.tour();
-    if (!tour) {
+    if (!tour || this.locked()) {
       return;
     }
     this.confirm.confirm({
@@ -501,7 +623,7 @@ export class TourDetail {
    */
   toggleMeetingOption(option: 'seminar' | 'online', checked: boolean): void {
     const group = this.selectedEventForm();
-    if (!group) {
+    if (!group || this.locked()) {
       return;
     }
     // Entweder-oder: die gewählte Option ersetzt die andere, Abwählen leert
@@ -529,6 +651,9 @@ export class TourDetail {
    * would tick itself again on the next load.
    */
   toggleExtraCategories(checked: boolean): void {
+    if (this.locked()) {
+      return;
+    }
     this.needsExtraCategories.set(checked);
     if (!checked) {
       this.form()?.get('categoryIds')?.setValue([]);
@@ -538,8 +663,8 @@ export class TourDetail {
   // --- actions ---
   persist(silent = false): void {
     const tour = this.tour();
-    if (tour) {
-      this.tours.save({ tour, silent });
+    if (tour && !this.locked()) {
+      this.store(tour, silent);
     }
   }
 
@@ -570,7 +695,47 @@ export class TourDetail {
       load();
       return;
     }
-    this.tours.save({ tour, silent: true, onSaved: load });
+    this.store(tour, true, load);
+    this.form()?.markAsPristine();
+  }
+
+  readonly printing = signal(false);
+
+  /**
+   * The trainer printout for filing. Saved first like the preview, so the PDF
+   * shows what is in the form; a locked tour is printed as stored.
+   */
+  /**
+   * Öffnet die Abrechnung. Wie beim Ausdruck wird vorher gespeichert, damit
+   * die Vorbelegung (Zeiten, km …) dem Formular entspricht.
+   */
+  openClaim(): void {
+    const item = this.tour();
+    if (!item) {
+      return;
+    }
+    if (this.locked()) {
+      this.showClaim.set(true);
+      return;
+    }
+    this.store(item, true, () => this.showClaim.set(true));
+    this.form()?.markAsPristine();
+  }
+
+  print(): void {
+    const tour = this.tour();
+    if (!tour || this.printing()) {
+      return;
+    }
+    const load = () => {
+      this.printing.set(true);
+      this.printout.download('tours', tour.id, () => this.printing.set(false));
+    };
+    if (this.locked()) {
+      load();
+      return;
+    }
+    this.store(tour, true, load);
     this.form()?.markAsPristine();
   }
 
@@ -581,6 +746,28 @@ export class TourDetail {
 
   /** "Speichern + Fertig" is only offered while the tour is still In Arbeit. */
   readonly isWorking = computed(() => this.tour()?.stateId === States.WORKING);
+
+  /**
+   * Solange die Geschäftsstelle eine abgegebene Tour noch nicht freigegeben
+   * hat, holt der Trainer sie zurück auf "In Arbeit" (reopen im Backend).
+   */
+  readonly canReopen = computed(() => !this.isOffice() && this.savedStateId() === States.READY);
+
+  reopen(): void {
+    const tour = this.tour();
+    if (!tour || !this.canReopen()) {
+      return;
+    }
+    this.tours.reopen({
+      id: tour.id,
+      onDone: () => {
+        // The store holds the reloaded tour; bring the form's state along
+        // without firing the ready guard or the store mirror.
+        this.form()?.get('stateId')?.setValue(States.WORKING, { emitEvent: false });
+        this.savedStateId.set(States.WORKING);
+      },
+    });
+  }
 
   readonly showReadyChecklist = signal(false);
   /** Set only while the confirmed checklist hands the tour in, see guardReadyState(). */
@@ -620,15 +807,5 @@ export class TourDetail {
       rejectLabel: 'Abbrechen',
       accept: () => this.tours.remove(tour.id),
     });
-  }
-
-  preview(): void {
-    const tour = this.tour();
-    if (!tour) {
-      return;
-    }
-    this.pdf.exportTour(tour, this.category(), this.eventRows(), (id) =>
-      this.approximateName(id),
-    );
   }
 }

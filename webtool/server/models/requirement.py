@@ -30,11 +30,25 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
 
     TOUR = 'tour'
     INSTRUCTION = 'instruction'
+    # Touren "Jugend on Tour": gezählt nach Tourenkategorie, aber nur Touren
+    # mit gesetzter Markierung. Eigene Anzeige im Abschnitt Jugend.
+    YOUTH = 'youth'
     KIND_CHOICES = (
         (INSTRUCTION, 'Kurs'),
         (TOUR, 'Tour'),
+        (YOUTH, 'Jugend on Tour'),
     )
-    KIND_LABELS = {INSTRUCTION: 'Kurse', TOUR: 'Touren'}
+    KIND_LABELS = {INSTRUCTION: 'Kurse', TOUR: 'Touren', YOUTH: 'Jugend on Tour'}
+
+    # Welche Arten eine Anzeige führt: das Dashboard alle -- "Jugend on Tour"
+    # zählt dort zusätzlich, die Touren bleiben auch unter Touren --, der
+    # Abschnitt Jugend vorerst nur "Jugend on Tour".
+    SCOPES = {
+        'all': (INSTRUCTION, TOUR, YOUTH),
+        'youth': (YOUTH,),
+        # Das Dashboard, solange der Schalter "Jugend" aus ist (server/features.py).
+        'classic': (INSTRUCTION, TOUR),
+    }
 
     # Winter- und Sommerprogramm werden getrennt geplant und auch getrennt
     # angezeigt. Die Jahreszeit steht an der Kategorie (`Category.winter` /
@@ -220,14 +234,16 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
         """
         start, end = cls.program_window(season)
 
-        if kind == cls.TOUR:
+        if kind in (cls.TOUR, cls.YOUTH):
             model = apps.get_model('server', 'Tour')
+            tours = model.objects.filter(
+                tour__start_date__gte=start, tour__start_date__lt=end,
+                deprecated=False, tour__internal=False,
+            )
+            if kind == cls.YOUTH:
+                tours = tours.filter(youth_on_tour=True)
             rows = (
-                model.objects
-                .filter(
-                    tour__start_date__gte=start, tour__start_date__lt=end,
-                    deprecated=False, tour__internal=False,
-                )
+                tours
                 .exclude(state__canceled=True)
                 .values('tour__reference__category')
                 .annotate(total=Count('pk'))
@@ -249,11 +265,12 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
         return {row['topic']: row['total'] for row in rows}
 
     @classmethod
-    def overview(cls, season):
+    def overview(cls, season, scope='all'):
         """Bedarf und Ist-Stand der Saison, nach Jahreszeit und Art gegliedert.
 
         Die Antwort führt je Abschnitt (Winter, Sommer, ganzjährig) eine Gruppe
-        für Kurse und eine für Touren. `entries` führt jede Art mit hinterlegtem
+        je Art des Bereichs `scope` (siehe `SCOPES`): fürs Dashboard Kurse, Touren
+        und "Jugend on Tour", für die Jugend nur Letzteres. `entries` führt jede Art mit hinterlegtem
         Bedarf, `unplanned` jede Art ohne Vorgabe, in der trotzdem etwas
         eingestellt ist -- so fällt auf, was neben der Planung läuft, ohne die
         Summen zu verfälschen. Der Bedarfsstand rechnet allein über `entries`.
@@ -267,20 +284,21 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
         """
         start, end = cls.program_window(season)
         year = int(season.name)
+        kinds = cls.SCOPES[scope]
         requirements = (
             cls.objects
-            .filter(season=season, deprecated=False)
+            .filter(season=season, deprecated=False, kind__in=kinds)
             .select_related('category', 'category__category_topic')
         )
 
         entries = {}
         unplanned = {}
         for part, _ in cls.PART_CHOICES:
-            for kind, _ in cls.KIND_CHOICES:
+            for kind in kinds:
                 entries[(part, kind)] = []
                 unplanned[(part, kind)] = []
 
-        for kind, _ in cls.KIND_CHOICES:
+        for kind in kinds:
             counts = cls.actual_counts(season, kind)
             planned = set()
             for requirement in requirements:
@@ -303,7 +321,7 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
         sections = []
         for part, _ in cls.PART_CHOICES:
             groups = []
-            for kind, _ in cls.KIND_CHOICES:
+            for kind in kinds:
                 rows = sorted(entries[(part, kind)], key=lambda e: (e['order'], e['name']))
                 extra = sorted(unplanned[(part, kind)], key=lambda e: (-e['actual'], e['name']))
                 if not rows and not extra:

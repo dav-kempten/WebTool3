@@ -13,7 +13,7 @@ export interface RequirementEntry {
 }
 
 export interface RequirementGroup {
-  kind: 'instruction' | 'tour';
+  kind: 'instruction' | 'tour' | 'youth';
   label: string;
   minimum: number;
   maximum: number;
@@ -43,3 +43,9 @@ export interface RequirementOverview {
   periodEnd: string;
   sections: RequirementSection[];
 }
+
+/**
+ * Which overview: the dashboard's courses and tours, or the youth section's
+ * "Jugend on Tour" tours.
+ */
+export type RequirementScope = 'all' | 'youth';

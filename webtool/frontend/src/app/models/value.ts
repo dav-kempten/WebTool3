@@ -24,6 +24,8 @@ export enum StatesGroup {
   All,
   /** Exactly the "Fertig" state, i.e. handed in for review. */
   Ready,
+  /** Exactly "Durchgeführt" -- what is left to claim (Abrechnung). */
+  Done,
 }
 
 export function getStatesOfGroup(group: StatesGroup): States[] {
@@ -42,6 +44,8 @@ export function getStatesOfGroup(group: StatesGroup): States[] {
       return [States.FINISHED, States.CANCELED];
     case StatesGroup.Ready:
       return [States.READY];
+    case StatesGroup.Done:
+      return [States.FINISHED];
     case StatesGroup.All:
       return [
         States.WORKING,
@@ -133,6 +137,8 @@ export interface Collective {
   name: string;
   managers: number[];
   description: string;
+  /** Jugendgruppe: ihre Termine stehen immer im Abschnitt Jugend. */
+  youth: boolean;
 }
 
 export interface TourCalculation {
@@ -171,4 +177,29 @@ export interface Values {
   tourCalculationValues: TourCalculation;
   instructionCalculationValues: null;
   openingHours: OpeningHours;
+}
+
+/**
+ * Die Gruppe "Events" (Code EVT): ihre Termine stehen im eigenen Abschnitt
+ * /events, nicht unter den Gruppenterminen. Daten und Backend sind dieselben.
+ */
+export const EVENTS_COLLECTIVE_CODE = 'EVT';
+
+export function isEventsCollective(collective: Pick<Collective, 'code'> | undefined | null): boolean {
+  return collective?.code === EVENTS_COLLECTIVE_CODE;
+}
+
+/** Der Abschnitt, in dem ein Termin der Gruppe steht: '/events' oder '/sessions'. */
+export function sessionSection(collectiveId: number | null | undefined, collectives: Collective[]): string {
+  const collective = collectives.find((c) => c.id === collectiveId);
+  return isEventsCollective(collective) ? '/events' : '/sessions';
+}
+
+/**
+ * Jugendtour (Sommer/Winter), Jugend-Erlebnisfreizeit …: am Namen erkannt, wie
+ * im Backend (`is_youth_category`, serializers/frontend/tours.py). Als Haupt-
+ * oder Zusatzkategorie macht sie eine Tour zu "Jugend on Tour".
+ */
+export function isYouthCategory(category: Pick<Category, 'name'> | undefined | null): boolean {
+  return category?.name.includes('Jugend') ?? false;
 }

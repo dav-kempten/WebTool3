@@ -1,29 +1,31 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms';
+import { FormsModule } from '@angular/forms';
 
 import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
-import { DialogModule } from 'primeng/dialog';
 import { SelectModule } from 'primeng/select';
-import { SelectButtonModule } from 'primeng/selectbutton';
-import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
-import { TooltipModule } from 'primeng/tooltip';
-import { ResponsiveTooltip } from '../../../shared/directives/responsive-tooltip';
 import { ConfirmationService } from 'primeng/api';
 
 import { SessionsStore } from '../../../core/stores/sessions.store';
 import { ValuesStore } from '../../../core/stores/values.store';
 import { NamesStore } from '../../../core/stores/names.store';
 import { AuthService } from '../../../core/services/auth.service';
-import { PermissionLevel } from '../../../core/services/permission';
-import { States, StatesGroup, getStatesOfGroup } from '../../../models/value';
+import {
+  States,
+  StatesGroup,
+  getStatesOfGroup,
+  isEventsCollective,
+} from '../../../models/value';
 import { SessionSummary } from '../../../models/session';
-import { toIsoDate, tomorrow } from '../../../shared/util/date';
+import {
+  SessionCreateDialog,
+  creatableCollectives,
+} from '../../../shared/dialogs/session-create-dialog/session-create-dialog';
 
 interface SessionRow extends SessionSummary {
   stateName: string;
@@ -36,19 +38,14 @@ interface SessionRow extends SessionSummary {
   standalone: true,
   imports: [
     RouterModule,
-    ReactiveFormsModule,
     FormsModule,
     TableModule,
     ButtonModule,
-    DialogModule,
     SelectModule,
-    SelectButtonModule,
-    DatePickerModule,
     InputTextModule,
     IconFieldModule,
     InputIconModule,
-    TooltipModule,
-    ResponsiveTooltip,
+    SessionCreateDialog,
   ],
   templateUrl: './session-list.html',
   styleUrl: '../../../shared/styles/list-page.scss',
@@ -60,21 +57,40 @@ export class SessionList implements OnInit {
   private auth = inject(AuthService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
-  private fb = inject(FormBuilder);
   private confirm = inject(ConfirmationService);
 
+  /**
+   * Dieselbe Liste für zwei Abschnitte: /sessions zeigt die Gruppentermine,
+   * /events nur die Termine der Gruppe "Events" (EVT), siehe app.routes.ts.
+   */
+  readonly events = this.route.snapshot.data['section'] === 'events';
+  private readonly base = this.events ? '/events' : '/sessions';
   readonly part = toSignal(this.route.fragment, { initialValue: null });
   readonly stateGroup = signal<StatesGroup>(StatesGroup.Active);
 
-  readonly partOptions = [
-    { label: 'Alle', value: null },
-    { label: 'Jungmannschaft', value: 'gjm' },
-    { label: 'Bergwandern', value: 'gbw' },
-    { label: 'Obergünzburg', value: 'obg' },
-    { label: 'HiKE', value: 'hkw' },
-    { label: 'Abendschule', value: 'aas' },
-    { label: 'Vollmond', value: 'vst' },
-  ];
+  /**
+   * Gruppenfilter aus den Stammdaten: alle Gruppen, die in der Liste Termine
+   * haben, dazu die eigenen Gruppen eines Gruppenleiters, alphabetisch. Der Wert ist der Gruppencode in Kleinbuchstaben, so
+   * bleiben Links wie /sessions#gjm gültig.
+   */
+  readonly partOptions = computed(() => {
+    const withSessions = new Set(this.sessions.summaries().map((s) => s.collectiveId));
+    const managed = new Set(this.managedCollectives().map((c) => c.id));
+    return this.values
+      .collectives()
+      .filter((c) => !isEventsCollective(c))
+      .filter((c) => withSessions.has(c.id) || managed.has(c.id))
+      .map((c) => ({ label: c.title, value: c.code.toLowerCase() }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'de'));
+  });
+
+  private readonly eventsCollectiveIds = computed(
+    () => new Set(this.values.collectives().filter(isEventsCollective).map((c) => c.id)),
+  );
+
+  private readonly codeByCollectiveId = computed(
+    () => new Map(this.values.collectives().map((c) => [c.id, c.code.toLowerCase()])),
+  );
 
   readonly stateGroupOptions = [
     { label: 'Aktive Termine', value: StatesGroup.Active },
@@ -89,14 +105,42 @@ export class SessionList implements OnInit {
     const guideId = this.permission().guideId;
     return this.values.collectives().filter((c) => c.managers.includes(guideId ?? -1));
   });
-  readonly isStaff = computed(
-    () => this.permission().permissionLevel >= PermissionLevel.coordinator,
+  /** Fachbereichssprecher und darüber: alle Gruppen, nicht nur die eigenen. */
+  readonly isCoordinator = this.auth.isCoordinatorOrAbove;
+  /** Events legt nur die Geschäftsstelle an; Gruppentermine, wer eine Gruppe leitet oder koordiniert. */
+  readonly canAdd = computed(() =>
+    this.events
+      ? this.auth.isOfficeOrAbove()
+      : creatableCollectives(this.values.collectives(), this.permission()).some(
+          (c) => !isEventsCollective(c),
+        ),
   );
-  readonly canAdd = computed(() => this.isStaff() || this.managedCollectives().length > 0);
 
-  readonly creatableCollectives = computed(() =>
-    this.isStaff() ? this.values.collectives() : this.managedCollectives(),
-  );
+  /**
+   * Ein Gruppenleiter sieht beim Öffnen der Liste gleich seine eigene Gruppe
+   * (leitet er mehrere, die alphabetisch erste). Das passiert nur einmal je
+   * Aufruf und nur, wenn die Adresse keine Gruppe nennt — wer danach „Alle
+   * Gruppen“ wählt, behält das. Fachbereichssprecher und Geschäftsstelle
+   * starten wie bisher mit allen Gruppen.
+   */
+  private ownGroupChecked = false;
+  private readonly preselectOwnGroup = effect(() => {
+    if (this.ownGroupChecked) {
+      return;
+    }
+    if (this.events || this.part() || !this.auth.isGuideOnly()) {
+      this.ownGroupChecked = this.auth.isLoggedIn();
+      return;
+    }
+    const own = [...this.managedCollectives()].sort((a, b) => a.title.localeCompare(b.title, 'de'))[0];
+    if (!own) {
+      return; // Stammdaten noch nicht geladen, oder keine eigene Gruppe
+    }
+    this.ownGroupChecked = true;
+    untracked(() =>
+      this.router.navigate(['/sessions'], { fragment: own.code.toLowerCase(), replaceUrl: true }),
+    );
+  });
 
   readonly rows = computed<SessionRow[]>(() => {
     const part = this.part();
@@ -106,7 +150,8 @@ export class SessionList implements OnInit {
 
     return this.sessions
       .summaries()
-      .filter((s) => !part || s.reference.slice(0, 3).toLowerCase() === part)
+      .filter((s) => this.eventsCollectiveIds().has(s.collectiveId) === this.events)
+      .filter((s) => this.events || !part || this.codeByCollectiveId().get(s.collectiveId) === part)
       .filter((s) => group.includes(s.stateId))
       .map((s) => {
         const name = nameMap.get(s.guideId);
@@ -119,13 +164,6 @@ export class SessionList implements OnInit {
   });
 
   readonly showCreate = signal(false);
-  readonly createForm = this.fb.group({
-    collectiveId: this.fb.control<number | null>(null),
-    startDate: this.fb.control<Date | null>(null),
-  });
-
-  /** A new session can only be dated ahead, so the picker starts tomorrow. */
-  readonly minCreateDate = tomorrow();
 
   ngOnInit(): void {
     // ensureSummaries: a hard reload here would overwrite locally synced,
@@ -136,44 +174,31 @@ export class SessionList implements OnInit {
   }
 
   setPart(value: string | null): void {
-    void this.router.navigate(['/sessions'], { fragment: value ?? undefined });
+    void this.router.navigate([this.base], { fragment: value ?? undefined });
   }
 
   canModify(row: SessionSummary): boolean {
     return (
-      this.isStaff() ||
+      this.isCoordinator() ||
       this.managedCollectives().some((c) => c.id === row.collectiveId)
     );
   }
 
   canDelete(row: SessionSummary): boolean {
     return (
-      this.isStaff() &&
+      this.isCoordinator() &&
       !getStatesOfGroup(StatesGroup.Finished).includes(row.stateId as States)
     );
   }
 
   select(row: SessionSummary): void {
     if (this.canModify(row)) {
-      void this.router.navigate(['/sessions', row.id]);
+      void this.router.navigate([this.base, row.id]);
     }
   }
 
   openCreate(): void {
-    this.createForm.reset();
     this.showCreate.set(true);
-  }
-
-  create(): void {
-    const value = this.createForm.getRawValue();
-    if (!value.collectiveId || !value.startDate) {
-      return;
-    }
-    this.sessions.create({
-      collectiveId: value.collectiveId,
-      startDate: toIsoDate(value.startDate)!,
-    });
-    this.showCreate.set(false);
   }
 
   cloneRow(row: SessionSummary): void {
@@ -182,7 +207,7 @@ export class SessionList implements OnInit {
 
   confirmDelete(row: SessionSummary): void {
     this.confirm.confirm({
-      header: 'Gruppentermin',
+      header: this.events ? 'Event' : 'Gruppentermin',
       message: `Termin ${row.reference} endgültig löschen?`,
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Löschen',

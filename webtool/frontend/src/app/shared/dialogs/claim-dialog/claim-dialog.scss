@@ -1,0 +1,408 @@
+/* Kompakt: kleine Felder, Abschnitte dicht untereinander, Tage nebeneinander. */
+.avk-claim {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--p-content-border-color, #e2e8f0);
+  }
+
+  h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: 0.95rem;
+    color: var(--p-primary-color, #5aaf33);
+  }
+}
+
+.avk-claim-muted {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: normal;
+  opacity: 0.75;
+}
+
+.avk-claim-warn-text {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--p-orange-600, #ea580c);
+}
+
+.avk-claim-error {
+  color: var(--p-red-500, #ef4444);
+}
+
+.avk-claim-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.4rem 0.75rem;
+}
+
+.avk-claim-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+
+  > span:first-child {
+    font-size: 0.75rem;
+    font-weight: 600;
+    opacity: 0.75;
+  }
+
+  input,
+  p-select,
+  p-inputnumber {
+    width: 100%;
+  }
+}
+
+.avk-claim-span2 {
+  grid-column: span 2;
+}
+
+.avk-claim-span3 {
+  grid-column: span 3;
+}
+
+.avk-claim-inline {
+  display: flex;
+  gap: 0.35rem;
+
+  > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+.avk-claim-level {
+  min-width: 18rem;
+}
+
+/* Tage, Nächte, Belege: je eine schmale Zeile, zwei nebeneinander. */
+.avk-claim-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr));
+  gap: 0.3rem 1rem;
+}
+
+.avk-claim-day {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+
+  input[type='date'] {
+    width: 9.5rem;
+  }
+
+  p-inputnumber {
+    width: 6.5rem;
+  }
+
+  p-select {
+    width: 7.5rem;
+  }
+}
+
+.avk-claim-grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.avk-claim-amount {
+  flex: 1 1 auto;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.avk-claim-subhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-top: 0.3rem;
+  font-weight: 600;
+}
+
+.avk-claim-bottom {
+  display: grid !important;
+  grid-template-columns: 1fr 16rem;
+  gap: 1rem;
+  align-items: start;
+}
+
+.avk-claim-total {
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: var(--p-content-hover-background, #f2f2f2);
+
+  div {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .avk-claim-sum {
+    margin-top: 0.3rem;
+    font-weight: 700;
+    font-size: 1.05rem;
+  }
+}
+
+.avk-claim-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.avk-claim-spacer {
+  flex: 1 1 auto;
+}
+
+:host ::ng-deep .avk-claim p-inputnumber .p-inputnumber,
+:host ::ng-deep .avk-claim p-inputnumber input {
+  width: 100%;
+  min-width: 0;
+}
+
+:host ::ng-deep .avk-claim-estimated input {
+  border-color: var(--p-orange-400, #fb923c);
+}
+
+@media (max-width: 40rem) {
+  .avk-claim-bottom {
+    grid-template-columns: 1fr;
+  }
+
+  .avk-claim-span2,
+  .avk-claim-span3 {
+    grid-column: auto;
+  }
+}
+
+// Einreichen: Versicherung, Code, Ergebnis -- abgesetzt, weil es verbindlich ist.
+.avk-claim-submit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  background: var(--p-content-hover-background, rgba(0, 0, 0, 0.03));
+}
+
+.avk-claim-assure {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+
+  label {
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+}
+
+.avk-claim-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+
+  input {
+    width: 9rem;
+    letter-spacing: 0.15em;
+  }
+}
+
+.avk-claim-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    display: grid;
+    grid-template-columns: 1fr auto auto 6rem 8rem auto;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.2rem 0;
+    font-size: 0.9rem;
+  }
+
+  li + li {
+    border-top: 1px solid var(--p-content-border-color, #e5e7eb);
+  }
+}
+
+.avk-claim-superseded {
+  opacity: 0.6;
+}
+
+@media (max-width: 40rem) {
+  .avk-claim-history li {
+    grid-template-columns: 1fr auto auto;
+  }
+}
+
+// Die IBAN in Vierergruppen und Festbreite, damit sich die Gruppen leicht prüfen lassen.
+.avk-claim-iban {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+// Rückfrage der Geschäftsstelle (server/claim_office.py), oben im Dialog.
+.avk-claim-query {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: 6px;
+  background: var(--p-message-warn-background, #fff7ed);
+  color: var(--p-message-warn-color, #9a3412);
+  border: 1px solid var(--p-message-warn-border-color, #fed7aa);
+
+  .pi {
+    margin-top: 0.15rem;
+  }
+
+  p {
+    margin: 0.25rem 0;
+    white-space: pre-line;
+  }
+}
+
+// --- Belege ---
+
+.avk-claim-receipt-list {
+  list-style: none;
+  margin: 0 0 0.25rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+}
+
+.avk-claim-thumb {
+  width: 2.5rem;
+  height: 3.25rem;
+  object-fit: cover;
+  border: 1px solid var(--p-content-border-color, #e2e8f0);
+  border-radius: 3px;
+  background: #fff;
+}
+
+.avk-claim-receipt-add {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.avk-claim-space {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  --avk-space-color: var(--p-green-500, #22c55e);
+
+  &[data-state='shrink'] {
+    --avk-space-color: var(--p-orange-500, #f97316);
+  }
+
+  &[data-state='full'] {
+    --avk-space-color: var(--p-red-500, #ef4444);
+  }
+
+  small {
+    color: var(--p-text-muted-color, #64748b);
+  }
+}
+
+.avk-claim-space-bar {
+  width: 8rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: var(--p-content-border-color, #e2e8f0);
+  overflow: hidden;
+
+  span {
+    display: block;
+    height: 100%;
+    background: var(--avk-space-color);
+  }
+}
+
+// Korrektur einer eingereichten Fassung: deutlich, aber ruhiger als eine Rückfrage.
+.avk-claim-correction {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  margin-bottom: 1rem;
+  border-left: 4px solid var(--p-primary-color, #3b82f6);
+  background: var(--p-primary-50, #eff6ff);
+
+  i {
+    margin-top: 0.15rem;
+    color: var(--p-primary-color, #3b82f6);
+  }
+
+  p {
+    margin: 0.25rem 0 0;
+    font-size: 0.9rem;
+  }
+}
+
+// Kletterschule: die Preisliste wie im Formular, eine Zeile je Posten.
+.avk-claim-prices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(14rem, 2fr) 6rem 8rem minmax(8rem, 1.5fr) 6rem;
+    gap: 0.25rem 0.75rem;
+    align-items: center;
+    padding: 0.2rem 0;
+    border-bottom: 1px solid var(--p-content-border-color, #e2e8f0);
+  }
+
+  li.avk-claim-chosen .avk-claim-price-label {
+    font-weight: 600;
+  }
+
+  p-inputnumber {
+    width: 8rem;
+  }
+}
+
+.avk-claim-price-rate {
+  text-align: right;
+}
+
+.avk-claim-footnote + .avk-claim-footnote {
+  margin-left: 1rem;
+}
+
+@media (max-width: 720px) {
+  .avk-claim-prices li {
+    grid-template-columns: 1fr auto auto;
+
+    input {
+      grid-column: 1 / -1;
+    }
+  }
+}

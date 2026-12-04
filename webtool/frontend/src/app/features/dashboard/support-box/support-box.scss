@@ -1,6 +1,7 @@
 // Ergänzt .avk-field und .avk-dialog-form aus shared/styles/create-dialog.scss,
 // das die Komponente als erstes Stylesheet einbindet.
 :host {
+  container-type: inline-size;
   display: block;
 }
 
@@ -25,13 +26,13 @@
 
   h2 {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: 1.4rem;
   }
 }
 
 // Das Dreieck dreht sich beim Aufklappen mit.
 .avk-support-chevron {
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   opacity: 0.6;
   transition: transform 0.15s ease;
 
@@ -41,7 +42,7 @@
 }
 
 .avk-support-sub {
-  font-size: 0.9rem;
+  font-size: 1rem;
   opacity: 0.75;
 }
 
@@ -51,7 +52,7 @@
   margin-top: 1.25rem;
 }
 
-@media (max-width: 40rem) {
+@container (max-width: 40rem) {
   // Der Einzeiler im Kopf passt nicht mehr daneben, die Überschrift genügt.
   .avk-support > summary {
     grid-template-columns: 1fr auto;
@@ -74,7 +75,7 @@
 // stehen sie wie eine eigene Zeile darüber.
 .avk-field {
   label {
-    font-size: 0.85rem;
+    font-size: 0.95rem;
     font-weight: 600;
     opacity: 0.8;
   }
@@ -104,7 +105,7 @@
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
 }
 
 .avk-support-hint {

@@ -1,61 +1,125 @@
 .avk-dashboard-header {
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.75rem;
 
   h1 {
-    margin: 0 0 0.25rem;
-    font-size: 1.6rem;
+    margin: 0 0 0.15rem;
+    font-size: 2.1rem;
   }
 
   p {
     margin: 0;
-    opacity: 0.75;
+    font-size: 1.1rem;
+    opacity: 0.7;
   }
 }
 
-.avk-dashboard-grid {
+// --- Schnellzugriff: Gruppen mit kompakten Kacheln ---------------------------
+
+.avk-quick {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 1.1rem;
+  margin-bottom: 2rem;
+}
+
+.avk-quick-group {
+  display: grid;
+  grid-template-columns: 10rem 1fr;
   gap: 1rem;
+  align-items: center;
 }
 
-.avk-tile {
-  display: block;
-  transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease;
-
-  &:hover {
-    transform: translateY(-2px);
-  }
-}
-
-.avk-tile-action {
-  background: none;
-  border: none;
-  padding: 0;
+.avk-quick-label {
   margin: 0;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
 
-  .avk-tile-body i {
-    color: var(--p-orange-500, #f97316);
+.avk-quick-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+  gap: 0.85rem;
+}
+
+.avk-quick-tile {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  min-width: 0;
+  min-height: 4.75rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--p-content-border-color, #e2e8f0);
+  border-radius: 10px;
+  background: var(--p-card-background, #fff);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--p-primary-color, #10b981);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    transform: translateY(-1px);
+  }
+
+  i {
+    flex: none;
+    font-size: 1.9rem;
+    color: var(--p-primary-color, #10b981);
+  }
+
+  span {
+    display: grid;
+    min-width: 0;
+  }
+
+  strong {
+    font-size: 1.15rem;
+    line-height: 1.25;
+  }
+
+  small {
+    margin-top: 0.15rem;
+    font-size: 0.95rem;
+    line-height: 1.3;
+    opacity: 0.7;
   }
 }
 
-.avk-dashboard-requirements,
-.avk-dashboard-support {
+.avk-quick-action i {
+  color: var(--p-orange-500, #f97316);
+}
+
+.avk-quick-claim i {
+  color: var(--p-sky-600, #0284c7);
+}
+
+// --- Module untereinander --------------------------------------------------
+
+.avk-dashboard-module {
   display: block;
   margin-top: 1.5rem;
 }
 
 .avk-dashboard-my {
-  margin-top: 1.5rem;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 1.25rem;
 }
+
+.avk-card-title {
+  margin: 0 0 0.75rem;
+  font-size: 1.4rem;
+}
+
 
 .avk-my-events {
   list-style: none;
@@ -68,10 +132,11 @@
 
   a {
     display: grid;
-    grid-template-columns: 6.5rem 1fr auto auto;
+    grid-template-columns: 7.5rem 1fr auto auto;
     gap: 0.75rem;
     align-items: baseline;
-    padding: 0.5rem 0.25rem;
+    padding: 0.7rem 0.35rem;
+    font-size: 1.05rem;
     color: inherit;
     text-decoration: none;
     border-radius: 4px;
@@ -97,13 +162,21 @@
 .avk-my-date {
   white-space: nowrap;
   opacity: 0.75;
-  font-size: 0.9rem;
+  font-size: 1rem;
 }
 
 .avk-my-state {
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   opacity: 0.75;
   white-space: nowrap;
+}
+
+.avk-my-team {
+  margin-right: 0.4rem;
+  padding: 0 0.35rem;
+  border-radius: 3px;
+  font-size: 0.75rem;
+  background: var(--p-content-hover-background, rgba(0, 0, 0, 0.06));
 }
 
 .avk-my-empty {
@@ -111,24 +184,104 @@
   opacity: 0.7;
 }
 
-.avk-tile-body {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
+// --- Handy ------------------------------------------------------------------
+// Kacheln zu zweit oder dritt nebeneinander, Symbol über dem Titel, ohne Beschreibung;
+// die Zeilen von "Meine Touren/Kurse" zweizeilig statt vier Spalten.
 
-  i {
-    font-size: 2rem;
-    color: var(--p-primary-color, #10b981);
+@media (max-width: 640px) {
+  .avk-dashboard-header {
+    margin-bottom: 1.25rem;
+
+    h1 {
+      font-size: 1.65rem;
+    }
+
+    p {
+      font-size: 1rem;
+    }
   }
 
-  h2 {
-    margin: 0 0 0.25rem;
-    font-size: 1.15rem;
+  .avk-quick {
+    gap: 1rem;
+    margin-bottom: 1.5rem;
   }
 
-  p {
-    margin: 0;
+  .avk-quick-group {
+    grid-template-columns: 1fr;
+    gap: 0.4rem;
+  }
+
+  .avk-quick-label {
+    font-size: 0.8rem;
+  }
+
+  .avk-quick-tiles {
+    grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+    gap: 0.6rem;
+  }
+
+  .avk-quick-tile {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
+    min-height: 0;
+    padding: 0.8rem 0.9rem;
+
+    i {
+      font-size: 1.5rem;
+    }
+
+    strong {
+      font-size: 1rem;
+      hyphens: auto;
+    }
+
+    small {
+      display: none;
+    }
+  }
+
+  .avk-dashboard-module {
+    margin-top: 1rem;
+  }
+
+  .avk-dashboard-my {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .avk-card-title {
+    font-size: 1.25rem;
+  }
+
+  .avk-my-events a {
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      'ref date'
+      'title title'
+      'state state';
+    gap: 0.1rem 0.75rem;
+    padding: 0.65rem 0.25rem;
+    font-size: 1rem;
+  }
+
+  .avk-my-ref {
+    grid-area: ref;
+  }
+
+  .avk-my-date {
+    grid-area: date;
+    justify-self: end;
+    font-size: 0.95rem;
+  }
+
+  .avk-my-title {
+    grid-area: title;
+    white-space: normal;
+  }
+
+  .avk-my-state {
+    grid-area: state;
     font-size: 0.9rem;
-    opacity: 0.75;
   }
 }

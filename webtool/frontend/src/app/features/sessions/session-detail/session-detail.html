@@ -1,19 +1,29 @@
 @if (!canView()) {
   <section class="avk-page">
-    <p-card header="Gruppentermin – Zugriff verboten">
+    <p-card [header]="(isEvent() ? 'Event' : 'Gruppentermin') + ' – Zugriff verboten'">
       <p>Sie sind nicht berechtigt, den Inhalt dieser Seite zu sehen.</p>
-      <a routerLink="/sessions"><p-button label="Zurück" /></a>
+      <a [routerLink]="listLink()"><p-button label="Zurück" /></a>
     </p-card>
   </section>
 } @else if (form(); as fg) {
   <section class="avk-page">
     <form [formGroup]="fg" class="avk-detail-form">
-      <p-card header="Gruppentermin">
+      <p-card [header]="isEvent() ? 'Event' : 'Gruppentermin'">
         @if (autoSave.lastSaved() && !saveErrorSummary()) {
           <p-message severity="success">Automatisch gespeichert um {{ autoSave.lastSaved() | date: 'HH:mm:ss' }}</p-message>
         }
         @if (saveErrorSummary()) {
           <p-message severity="error">Speichern fehlgeschlagen bei: {{ saveErrorSummary() }}</p-message>
+        }
+        @if (locked()) {
+          <p-message severity="info">
+            Nur lesbar: Trainer bearbeiten Termine nur im Status „In Arbeit“.
+            @if (canReopen()) {
+              Solange die Geschäftsstelle noch nicht freigegeben hat, holst du ihn mit „Wieder bearbeiten“ zurück.
+            } @else {
+              Änderungen übernimmt jetzt die Geschäftsstelle.
+            }
+          </p-message>
         }
       </p-card>
 
@@ -29,7 +39,7 @@
           </div>
           <div class="avk-field">
             <label>Gruppe</label>
-            <input pInputText [value]="collective()?.title ?? ''" readonly pTooltip="Auswahl der Gruppe des Gruppentermins" />
+            <input pInputText [value]="collective()?.title ?? ''" readonly [disabled]="locked()" pTooltip="Auswahl der Gruppe des Gruppentermins" />
           </div>
         </div>
       </p-card>
@@ -54,7 +64,37 @@
             <p-checkbox formControlName="ladiesOnly" [binary]="true" inputId="ladiesOnlyCheckbox" />
             <label for="ladiesOnlyCheckbox">Von Frauen für Frauen</label>
           </div>
+          @if (youthEnabled()) {
+            <div
+              class="avk-checkbox-item"
+              [pTooltip]="youthGroup() ? 'Termine einer Jugendgruppe sind immer Jugendtermine' : 'Termin erscheint im Abschnitt Jugend'"
+            >
+              <p-checkbox formControlName="youth" [binary]="true" inputId="youthCheckbox" [readonly]="youthGroup()" />
+              <label for="youthCheckbox">Jugend</label>
+            </div>
+          }
+          @if (groupOnTourEnabled()) {
+            <div class="avk-checkbox-item" pTooltip="Der Termin öffnet sich ab einem Datum auch für Teilnehmende außerhalb der Gruppe">
+              <p-checkbox formControlName="groupOnTour" [binary]="true" inputId="groupOnTourCheckbox" />
+              <label for="groupOnTourCheckbox">Gruppe on Tour</label>
+            </div>
+          }
         </div>
+        @if (groupOnTourEnabled() && groupOnTour()) {
+          <div class="avk-grid-3" style="margin-top: 1rem">
+            <div class="avk-field">
+              <label for="openFromInput">Offen ab</label>
+              <p-datepicker
+                formControlName="openFrom"
+                inputId="openFromInput"
+                dateFormat="dd.mm.yy"
+                appendTo="body"
+                [showClear]="true"
+                pTooltip="Ab diesem Tag können sich auch andere anschließen. Die Homepage zeigt den Hinweis erst, wenn ein Datum eingetragen ist."
+              />
+            </div>
+          </div>
+        }
       </p-card>
 
       <p-card subheader="Termin">
@@ -67,7 +107,7 @@
               <td>{{ eventDate(event) }}</td>
               <td>{{ event.startTime || approximateName(event.approximateId) }}</td>
               <td>{{ event.name }}</td>
-              <td><p-button icon="pi pi-pencil" size="small" [text]="true" (onClick)="openEvent()" /></td>
+              <td>@if (!locked()) {<p-button icon="pi pi-pencil" size="small" [text]="true" (onClick)="openEvent()" />}</td>
             </tr>
           </ng-template>
         </p-table>
@@ -105,9 +145,20 @@
       </p-card>
 
       <div class="avk-detail-actions">
-        <p-button label="Speichern" icon="pi pi-save" (onClick)="save()" />
-        <a routerLink="/sessions"><p-button label="Zurück" severity="secondary" /></a>
-        @if (isStaff()) {
+        @if (canReopen()) {
+          <p-button
+            label="Wieder bearbeiten"
+            icon="pi pi-pencil"
+            (onClick)="reopen()"
+            pTooltip="Setzt den Status zurück auf „In Arbeit“, damit du wieder ändern kannst – solange die Geschäftsstelle noch nicht freigegeben hat"
+          />
+        }
+        @if (!locked()) {
+          <p-button label="Speichern" icon="pi pi-save" (onClick)="save()" />
+        }
+        <p-button label="Vorschau Homepage" icon="pi pi-eye" severity="secondary" (onClick)="openPreview()" pTooltip="Speichert und zeigt, wie der Gruppentermin auf dav-kempten.de erscheint" />
+        <a [routerLink]="listLink()"><p-button label="Zurück" severity="secondary" /></a>
+        @if (isCoordinator()) {
           <span class="avk-spacer"></span>
           <p-button label="Termin löschen" icon="pi pi-trash" severity="danger" (onClick)="confirmDelete()" />
         }
@@ -120,113 +171,29 @@
     [modal]="true"
     [visible]="showEvent()"
     (visibleChange)="showEvent.set($event)"
-    [style]="{ width: '50rem' }"
+    [style]="{ width: '60rem' }"
   >
     @if (eventForm(); as ef) {
       <form [formGroup]="ef" class="avk-event-form">
-        <div class="avk-grid-2">
-          <div class="avk-field">
-            <label>Kurztitel</label>
-            <input pInputText formControlName="title" maxlength="30" pTooltip="Kurztitel (max. 30 Zeichen) für die Terminliste und die Darstellung auf der Homepage" />
-          </div>
-          <div class="avk-field">
-            <label>Langtitel</label>
-            <input pInputText formControlName="name" maxlength="125" pTooltip="Langtitel (max. 125 Zeichen) für die Detailansicht auf der Homepage (kann mit dem Kurztitel übereinstimmen)" />
-          </div>
-        </div>
-        <div class="avk-grid-3">
-          <div class="avk-field">
-            <label>Tageszeit (ca.)</label>
-            <!-- Tageszeit and Startzeit lock each other, see lockStartTimeOrApproximate(). -->
-            <p-select formControlName="approximateId" [options]="approximateOptions()" optionLabel="name" optionValue="id" [showClear]="true" appendTo="body"
-                      pTooltip="Ungefähre Startzeit (wenn keine genaue Zeit angegeben werden kann) – gesperrt, solange eine Startzeit eingetragen ist" />
-          </div>
-          <div class="avk-field">
-            <label>Startzeit</label>
-            <input pInputText formControlName="startTime" placeholder="HH:MM" pTooltip="Startzeit – gesperrt, solange eine Tageszeit gewählt ist" />
-          </div>
-          <div class="avk-field">
-            <label>Endzeit</label>
-            <input pInputText formControlName="endTime" placeholder="HH:MM" />
-          </div>
-        </div>
-        <div class="avk-grid-2">
-          <div class="avk-field">
-            <label>Startdatum</label>
-            <p-datepicker formControlName="startDate" dateFormat="dd.mm.yy" appendTo="body" [minDate]="minDate()" />
-          </div>
-          <div class="avk-field">
-            <label>Enddatum</label>
-            <!-- Lower bound is the start date itself, so an earlier day cannot
-                 be picked in the first place. -->
-            <p-datepicker
-              formControlName="endDate"
-              dateFormat="dd.mm.yy"
-              appendTo="body"
-              [minDate]="ef.get('startDate')?.value ?? minDate()"
-              [class.avk-invalid]="ef.get('endDate')?.hasError('endBeforeStart')"
-            />
-            @if (ef.get('endDate')?.hasError('endBeforeStart')) {
-              <small class="avk-error-text">
-                Das Enddatum darf nicht vor dem Startdatum liegen.
-              </small>
-            }
-          </div>
-        </div>
-        <div class="avk-grid-2">
-          <div class="avk-field">
-            <label>Treffpunkt</label>
-            <input pInputText formControlName="rendezvous" maxlength="75" />
-          </div>
-          <div class="avk-field">
-            <label>Ort</label>
-            <input pInputText formControlName="location" maxlength="75" />
-          </div>
-        </div>
-        <div class="avk-field">
-          <label>Beschreibung</label>
-          <textarea pTextarea formControlName="description" rows="3" class="avk-full"></textarea>
-        </div>
-        <div class="avk-checkbox-row avk-checkbox-row-spread">
-          <div class="avk-checkbox-item" pTooltip="Reservierungswunsch für den Schulungsraum">
-            <p-checkbox formControlName="reservationService" [binary]="true" inputId="reservationServiceCheckbox" />
-            <label for="reservationServiceCheckbox">Schulungsraum</label>
-          </div>
-          <div class="avk-checkbox-item">
-            <p-checkbox formControlName="distal" [binary]="true" inputId="distalCheckbox" />
-            <label for="distalCheckbox">Gemeinschaftsanreise</label>
-          </div>
-          <div class="avk-checkbox-item" pTooltip="Reservierungswunsch für das Alpin-Shuttle">
-            <p-checkbox formControlName="shuttleService" [binary]="true" inputId="shuttleServiceCheckbox" />
-            <label for="shuttleServiceCheckbox">Alpin-Shuttle</label>
-          </div>
-        </div>
-        <div class="avk-grid-2">
-          <div class="avk-field">
-            <label>Gesamtfahrstrecke (km)</label>
-            <p-inputnumber
-              formControlName="distance"
-              [min]="0"
-              [max]="9999"
-              pTooltip="Gesamtfahrstrecke der Veranstaltung – Fahrten innerhalb des Termins bitte mitrechnen, auch wenn nur geschätzt"
-            ></p-inputnumber>
-          </div>
-          <div class="avk-field">
-            <label>Kartenausschnitt-URL</label>
-            <input pInputText formControlName="map" maxlength="100" />
-          </div>
-        </div>
+        <avk-event-fields
+          [form]="ef"
+          [config]="eventFields"
+          [approximateOptions]="approximateOptions()"
+          [minDate]="minDate()"
+        />
         <div class="avk-detail-actions">
           <p-button label="Übernehmen" icon="pi pi-check" (onClick)="applyEvent()" />
         </div>
       </form>
     }
   </p-dialog>
+
+  <avk-homepage-preview-dialog [(visible)]="showPreview" [preview]="homepagePreview()" [loading]="previewLoading()" />
 } @else {
   <section class="avk-page">
     <p-card>
       <p>Bitte kurz warten – der Gruppentermin wird geladen …</p>
-      <a routerLink="/sessions"><p-button label="Zurück" severity="secondary" /></a>
+      <a [routerLink]="listLink()"><p-button label="Zurück" severity="secondary" /></a>
     </p-card>
   </section>
 }

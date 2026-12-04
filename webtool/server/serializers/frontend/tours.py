@@ -5,10 +5,20 @@ from django.core.mail import send_mail
 from server.models import (
     Tour, Guide, Category, Equipment, State, get_default_state, Event,
     Skill, Fitness, Topic)
-from server.serializers.frontend.core import EventSerializer, MoneyField, create_event, update_event, move_to_year_season
+from server.serializers.frontend.core import EventSerializer, InternalFieldsMixin, MoneyField, create_event, update_event, move_to_year_season
 
 #: Obergrenze für Zusatzkategorien einer Tour, siehe validate_categoryIds.
 MAX_EXTRA_CATEGORIES = 3
+
+
+def is_youth_category(category):
+    """Jugendtour (Sommer/Winter), Jugend-Erlebnisfreizeit … -- am Namen erkannt."""
+    return category is not None and 'Jugend' in getattr(category, 'name', '')
+
+
+def youth_by_category(category, categories):
+    """Ob Haupt- oder eine Zusatzkategorie die Tour als "Jugend on Tour" ausweist."""
+    return is_youth_category(category) or any(is_youth_category(c) for c in categories or ())
 
 
 class TourListSerializer(serializers.ModelSerializer):
@@ -19,6 +29,8 @@ class TourListSerializer(serializers.ModelSerializer):
     startDate = serializers.DateField(source='tour.start_date', read_only=True)
     endDate = serializers.DateField(source='tour.end_date', read_only=True)
     guideId = serializers.PrimaryKeyRelatedField(source='guide_id', read_only=True)
+    # Das Team zählt beim Bearbeiten und Abrechnen wie die Leitung.
+    teamIds = serializers.PrimaryKeyRelatedField(source='team', many=True, read_only=True)
     ladiesOnly = serializers.BooleanField(source='ladies_only', read_only=True)
     winter = serializers.BooleanField(source='tour.reference.category.winter', read_only=True)
     summer = serializers.BooleanField(source='tour.reference.category.summer', read_only=True)
@@ -38,6 +50,7 @@ class TourListSerializer(serializers.ModelSerializer):
             'startDate',
             'endDate',
             'guideId',
+            'teamIds',
             'ladiesOnly',
             'winter',
             'summer',
@@ -55,7 +68,7 @@ class TourListSerializer(serializers.ModelSerializer):
         return obj.tour.title
 
 
-class TourSerializer(serializers.ModelSerializer):
+class TourSerializer(InternalFieldsMixin, serializers.ModelSerializer):
     id = serializers.PrimaryKeyRelatedField(source='pk', queryset=Tour.objects.all(), default=None, allow_null=True)
     reference = serializers.CharField(source='tour.reference.__str__', read_only=True)
 
@@ -201,7 +214,9 @@ class TourSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         instance = validated_data.pop('pk')
         if instance:
-            return self.update(instance, validated_data)
+            # Kein Upsert: ein POST mit der Id eines bestehenden Termins lief
+            # sonst an der Objektprüfung der View (Eigentümer, Status) vorbei.
+            raise serializers.ValidationError({'id': 'Bestehende Termine werden per PUT geändert.'})
         else:
             tour_data = validated_data.pop('tour')
             tour_data.update({'new': True})
@@ -213,13 +228,12 @@ class TourSerializer(serializers.ModelSerializer):
             equipments = validated_data.pop('equipments')
             state = validated_data.pop('state', get_default_state())
             category = validated_data.pop('category')
-            # Set Youth-On-Tour if tour is especially for youth
-            if hasattr(category, 'name') and 'Jugend' in category.name:
-                youth_on_tour = True
-                validated_data.pop('youth_on_tour')
-            else:
-                youth_on_tour = validated_data.pop('youth_on_tour')
             categories = validated_data.pop('categories')
+            # Eine Jugendkategorie, ob Haupt- oder Zusatzkategorie, macht die
+            # Tour zu "Jugend on Tour".
+            youth_on_tour = validated_data.pop('youth_on_tour')
+            if youth_by_category(category, categories):
+                youth_on_tour = True
 
             if not 'start_date' in tour_data:
                 raise serializers.ValidationError("Tour 'start_date' have to be defined")
@@ -302,6 +316,8 @@ class TourSerializer(serializers.ModelSerializer):
         categories = validated_data.get('categories')
         if categories is not None:
             instance.categories.set(categories)
+        if youth_by_category(instance.tour.reference.category, instance.categories.all()):
+            instance.youth_on_tour = True
         qualifications = validated_data.get('qualifications')
         if qualifications is not None:
             instance.qualifications.set(qualifications)
@@ -356,8 +372,9 @@ class TourSerializer(serializers.ModelSerializer):
             return 'N.a.'
 
     def preliminary_format(self, instance=None):
-        if instance.preliminary:
-            return instance.preliminary.short_date(with_year=True) + ' ' + self.time_format(event=instance.preliminary)
+        preliminary = instance.active_preliminary
+        if preliminary:
+            return preliminary.short_date(with_year=True) + ' ' + self.time_format(event=preliminary)
         else:
             return instance.info
 

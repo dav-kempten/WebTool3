@@ -25,6 +25,10 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { TextareaModule } from 'primeng/textarea';
 import { TooltipModule } from 'primeng/tooltip';
 import { ResponsiveTooltip } from '../../../shared/directives/responsive-tooltip';
+import {
+  EventFields,
+  EventFieldsConfig,
+} from '../../../shared/components/event-fields/event-fields';
 import { MessageModule } from 'primeng/message';
 import { ConfirmationService } from 'primeng/api';
 
@@ -33,8 +37,8 @@ import { ValuesStore } from '../../../core/stores/values.store';
 import { NamesStore } from '../../../core/stores/names.store';
 import { EventsStore } from '../../../core/stores/events.store';
 import { AuthService } from '../../../core/services/auth.service';
-import { PermissionLevel } from '../../../core/services/permission';
 import { AutoSaveService } from '../../../core/services/auto-save.service';
+import { FeatureKey, FeatureService } from '../../../core/services/feature.service';
 import { BreadcrumbService } from '../../../core/layout/breadcrumb.service';
 import { Session } from '../../../models/session';
 import { Event } from '../../../models/event';
@@ -51,6 +55,10 @@ import {
 } from '../../../shared/util/validators';
 import { lockStartTimeOrApproximate } from '../../../shared/util/event-time';
 import { describeSaveErrorPath } from '../../../shared/util/save-error';
+import { States, sessionSection } from '../../../models/value';
+import { SessionService } from '../../../core/services/session.service';
+import { ActivityPreview } from '../../../models/preview';
+import { HomepagePreviewDialog } from '../../../shared/dialogs/homepage-preview-dialog/homepage-preview-dialog';
 
 @Component({
   selector: 'avk-session-detail',
@@ -72,7 +80,9 @@ import { describeSaveErrorPath } from '../../../shared/util/save-error';
     TextareaModule,
     TooltipModule,
     ResponsiveTooltip,
+    EventFields,
     MessageModule,
+    HomepagePreviewDialog,
   ],
   providers: [AutoSaveService],
   templateUrl: './session-detail.html',
@@ -82,6 +92,7 @@ export class SessionDetail {
   readonly id = input.required<string>();
 
   private sessions = inject(SessionsStore);
+  private sessionService = inject(SessionService);
   private values = inject(ValuesStore);
   private names = inject(NamesStore);
   private events = inject(EventsStore);
@@ -96,9 +107,21 @@ export class SessionDetail {
   readonly session = computed<Session | undefined>(
     () => this.sessions.sessionById()[this.sessionId()],
   );
+  /** Zurück in den Abschnitt des Termins: Events (Gruppe EVT) oder Gruppentermine. */
+  readonly listLink = computed(() => sessionSection(this.session()?.collectiveId, this.values.collectives()));
+  readonly isEvent = computed(() => this.listLink() === '/events');
   readonly collective = computed(() =>
     this.values.collectiveById().get(this.session()?.collectiveId ?? -1),
   );
+  /** Termine einer Jugendgruppe sind immer Jugendtermine — das Häkchen steht fest. */
+  readonly youthGroup = computed(() => this.collective()?.youth ?? false);
+  /** "Gruppe on Tour" ticked — only then is the opening date asked for. */
+  readonly groupOnTour = signal(false);
+
+  private features = inject(FeatureService);
+  /** Beta switches (server/features.py): without them the fields stay hidden. */
+  readonly youthEnabled = computed(() => this.features.isEnabled(FeatureKey.youth));
+  readonly groupOnTourEnabled = computed(() => this.features.isEnabled(FeatureKey.groupOnTour));
 
   /** Field labels from the most recent failed save, for an inline hint next to the auto-save status. */
   readonly saveErrorSummary = computed(() =>
@@ -118,24 +141,87 @@ export class SessionDetail {
         .map((c) => c.id),
     );
   });
-  readonly isStaff = computed(
-    () => this.permission().permissionLevel >= PermissionLevel.coordinator,
-  );
+  /** Fachbereichssprecher und darüber: alle Gruppen, nicht nur die eigenen. */
+  readonly isCoordinator = this.auth.isCoordinatorOrAbove;
   readonly canView = computed(() => {
     const session = this.session();
     if (!session) {
-      return this.isStaff();
+      return this.isCoordinator();
     }
-    return this.isStaff() || this.managedCollectiveIds().has(session.collectiveId);
+    return this.isCoordinator() || this.managedCollectiveIds().has(session.collectiveId);
   });
 
-  readonly stateOptions = this.values.states;
+  /** Geschäftsstelle und Administration (is_staff im Backend). */
+  readonly isOffice = this.auth.isOfficeOrAbove;
+
+  /**
+   * Gruppenleiter bearbeiten nur "In Arbeit"; mit "Fertig" übernimmt die
+   * Geschäftsstelle. Das Backend prüft dasselbe (views/frontend/locks.py).
+   * Maßgeblich ist der gespeicherte Status: wer "Fertig" wählt, muss das noch
+   * speichern können.
+   */
+  readonly locked = computed(
+    () =>
+      !this.isOffice() &&
+      (this.savedStateId() ?? this.session()?.stateId ?? States.WORKING) !== States.WORKING,
+  );
+  /** The state as last loaded from or saved to the backend. */
+  private readonly savedStateId = signal<number | undefined>(undefined);
+
+  /**
+   * Solange die Geschäftsstelle einen abgegebenen Gruppentermin noch nicht
+   * freigegeben hat, holt die Gruppenleitung ihn zurück auf "In Arbeit".
+   */
+  readonly canReopen = computed(() => !this.isOffice() && this.savedStateId() === States.READY);
+
+  reopen(): void {
+    const session = this.session();
+    if (!session || !this.canReopen()) {
+      return;
+    }
+    this.sessions.reopen({
+      id: session.id,
+      onDone: () => {
+        // The store holds the reloaded session; bring the form's state along
+        // without firing the store mirror.
+        this.form()?.get('stateId')?.setValue(States.WORKING, { emitEvent: false });
+        this.savedStateId.set(States.WORKING);
+      },
+    });
+  }
+
+  /** Leiter wählen nur In Arbeit oder Fertig; der aktuelle Status bleibt zur Anzeige drin. */
+  readonly stateOptions = computed(() => {
+    const states = this.values.states();
+    if (this.isOffice()) {
+      return states;
+    }
+    const currentId = this.session()?.stateId;
+    return states.filter(
+      (s) => s.id === States.WORKING || s.id === States.READY || s.id === currentId,
+    );
+  });
   /** Only tour categories — instruction/collective categories don't apply here. */
   readonly categoryOptions = computed(() =>
     this.values.categories().filter((c) => c.tour),
   );
   readonly equipmentOptions = this.values.equipments;
   readonly approximateOptions = this.values.approximates;
+
+  /** Felder des Termin-Dialogs, siehe EventFields. */
+  readonly eventFields: EventFieldsConfig = {
+    titles: {
+      title: 'Kurztitel (max. 30 Zeichen) für die Terminliste und die Darstellung auf der Homepage',
+      name: 'Langtitel (max. 125 Zeichen) für die Detailansicht auf der Homepage (kann mit dem Kurztitel übereinstimmen)',
+    },
+    approximate: true,
+    endDate: 'Enddatum',
+    locationLabel: 'Ort',
+    checkboxes: ['reservationService', 'distal', 'shuttleService'],
+    distance: 'Gesamtfahrstrecke der Veranstaltung – Fahrten innerhalb des Termins bitte mitrechnen, auch wenn nur geschätzt',
+    map: true,
+    description: { rows: 3 },
+  };
   readonly nameOptions = computed(() =>
     Array.from(this.names.nameById().values()).map((n) => ({
       id: n.id,
@@ -182,6 +268,20 @@ export class SessionDetail {
         save: () => this.persist(true),
       });
     });
+
+    // A locked session is read-only: a disabled form is never valid, so the
+    // auto-save leaves it alone as well.
+    effect(() => {
+      const form = this.form();
+      if (!form) {
+        return;
+      }
+      if (this.locked()) {
+        form.disable({ emitEvent: false });
+      } else {
+        form.enable({ emitEvent: false });
+      }
+    });
   }
 
   private buildForm(session: Session): void {
@@ -193,6 +293,9 @@ export class SessionDetail {
       speaker: [session.speaker],
       collectiveId: [session.collectiveId],
       ladiesOnly: [session.ladiesOnly],
+      youth: [session.youth || this.youthGroup()],
+      groupOnTour: [session.groupOnTour ?? false],
+      openFrom: [fromIsoDate(session.openFrom)],
       categoryIds: [session.categoryIds],
       miscCategory: [session.miscCategory],
       equipmentIds: [session.equipmentIds],
@@ -201,9 +304,17 @@ export class SessionDetail {
       comment: [session.comment],
       stateId: [session.stateId],
     });
+    this.savedStateId.set(session.stateId);
+    this.groupOnTour.set(session.groupOnTour ?? false);
 
     group.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((value) => {
-      this.sessions.updateLocal(session.id, value as Partial<Session>);
+      this.groupOnTour.set(!!value.groupOnTour);
+      // The date picker works with Date, the entity (and the API) with ISO strings.
+      const { openFrom, ...rest } = value;
+      this.sessions.updateLocal(session.id, {
+        ...(rest as Partial<Session>),
+        ...(openFrom !== undefined ? { openFrom: toIsoDate(openFrom) } : {}),
+      });
     });
 
     this.form.set(group);
@@ -225,7 +336,7 @@ export class SessionDetail {
 
   openEvent(): void {
     const event = this.sessionEvent();
-    if (!event) {
+    if (!event || this.locked()) {
       return;
     }
     this.minDate.set(relaxedMinDate(fromIsoDate(event.startDate)));
@@ -285,13 +396,55 @@ export class SessionDetail {
 
   persist(silent = false): void {
     const session = this.session();
-    if (session) {
-      this.sessions.save({ session, silent });
+    if (session && !this.locked()) {
+      this.sessions.save({
+        session,
+        silent,
+        onSaved: () => this.savedStateId.set(this.session()?.stateId),
+      });
     }
   }
 
   save(): void {
     this.persist(false);
+    this.form()?.markAsPristine();
+  }
+
+  readonly showPreview = signal(false);
+  readonly homepagePreview = signal<ActivityPreview | null>(null);
+  readonly previewLoading = signal(false);
+
+  /**
+   * Saves first, so the preview shows the current state, then opens what the
+   * homepage would show. A failed save reports its errors and opens nothing.
+   * A locked group date cannot be saved by its manager, so it is previewed as stored.
+   */
+  openPreview(): void {
+    const session = this.session();
+    if (!session) {
+      return;
+    }
+    const load = () => {
+      this.homepagePreview.set(null);
+      this.previewLoading.set(true);
+      this.showPreview.set(true);
+      this.sessionService.getPreview(session.id).subscribe((preview) => {
+        this.homepagePreview.set(preview);
+        this.previewLoading.set(false);
+      });
+    };
+    if (this.locked()) {
+      load();
+      return;
+    }
+    this.sessions.save({
+      session,
+      silent: true,
+      onSaved: () => {
+        this.savedStateId.set(this.session()?.stateId);
+        load();
+      },
+    });
     this.form()?.markAsPristine();
   }
 

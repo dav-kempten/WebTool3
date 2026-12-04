@@ -22,6 +22,16 @@
         @if (saveErrorSummary()) {
           <p-message severity="error">Speichern fehlgeschlagen bei: {{ saveErrorSummary() }}</p-message>
         }
+        @if (locked()) {
+          <p-message severity="info">
+            Nur lesbar: Trainer bearbeiten Termine nur im Status „In Arbeit“.
+            @if (canReopen()) {
+              Solange die Geschäftsstelle noch nicht freigegeben hat, holst du ihn mit „Wieder bearbeiten“ zurück.
+            } @else {
+              Änderungen übernimmt jetzt die Geschäftsstelle.
+            }
+          </p-message>
+        }
       </p-card>
 
       <p-card subheader="Buchungsnummer, Bearbeitungsstatus und Tourenart">
@@ -43,7 +53,7 @@
           </div>
           <div class="avk-field">
             <label>Tourenart</label>
-            <input pInputText [value]="category()?.name ?? ''" readonly pTooltip="Hauptkategorie der Tour" />
+            <input pInputText [value]="category()?.name ?? ''" readonly [disabled]="locked()" pTooltip="Hauptkategorie der Tour" />
           </div>
         </div>
       </p-card>
@@ -85,8 +95,11 @@
             <p-checkbox formControlName="ladiesOnly" [binary]="true" inputId="ladiesOnlyCheckbox" />
             <label for="ladiesOnlyCheckbox">Touren von Frauen für Frauen</label>
           </div>
-          <div class="avk-checkbox-item">
-            <p-checkbox formControlName="youthOnTour" [binary]="true" inputId="youthOnTourCheckbox" />
+          <div
+            class="avk-checkbox-item"
+            [pTooltip]="youthByCategory() ? 'Touren mit Jugendkategorie sind immer Jugend on Tour' : ''"
+          >
+            <p-checkbox formControlName="youthOnTour" [binary]="true" inputId="youthOnTourCheckbox" [readonly]="youthByCategory()" />
             <label for="youthOnTourCheckbox">Jugend on Tour</label>
           </div>
           <div
@@ -100,6 +113,18 @@
             <p-checkbox formControlName="mountainBus" [binary]="true" inputId="mountainBusCheckbox" />
             <label for="mountainBusCheckbox">Bergbus</label>
           </div>
+          <!-- Feld des Haupttermins, nicht der Tour, siehe overnightControl. -->
+          @if (overnightControl(); as overnight) {
+            <div class="avk-checkbox-item">
+              <p-checkbox
+                [formControl]="overnight"
+                (onChange)="markTourDirty()"
+                [binary]="true"
+                inputId="overnightCheckbox"
+              />
+              <label for="overnightCheckbox">Übernachtungstour</label>
+            </div>
+          }
           <span class="avk-checkbox-separator" aria-hidden="true">|</span>
           <!-- UI-only switch: the backend has no such flag, it just reveals the
                field below (see toggleExtraCategories). -->
@@ -435,6 +460,14 @@
       </p-card>
 
       <div class="avk-detail-actions">
+        @if (canReopen()) {
+          <p-button
+            label="Wieder bearbeiten"
+            icon="pi pi-pencil"
+            (onClick)="reopen()"
+            pTooltip="Setzt den Status zurück auf „In Arbeit“, damit du wieder ändern kannst – solange die Geschäftsstelle noch nicht freigegeben hat"
+          />
+        }
         @if (!locked()) {
           <p-button label="Speichern" icon="pi pi-save" (onClick)="save()" />
           @if (isWorking()) {
@@ -448,7 +481,31 @@
         }
         <p-button label="Vorschau Homepage" icon="pi pi-eye" severity="secondary" (onClick)="openPreview()" pTooltip="Speichert und zeigt, wie die Tour auf dav-kempten.de erscheint" />
         <a routerLink="/tours"><p-button label="Zurück" severity="secondary" /></a>
-        <p-button label="Ausdruck" icon="pi pi-print" severity="secondary" (onClick)="preview()" />
+        <p-button
+          label="Ausdruck"
+          icon="pi pi-print"
+          severity="secondary"
+          [loading]="printing()"
+          (onClick)="print()"
+          pTooltip="Speichert und lädt die Tour mit allen Angaben als PDF im Stil des Programmhefts – zum Abheften"
+        />
+        @if (canClaim()) {
+          <span
+            [pTooltip]="
+              claimable()
+                ? 'Erstellt die Abrechnung nach dem Abrechnungsleitfaden – korrigierbar, als PDF oder zum Einreichen'
+                : 'Abrechnen geht, sobald die Geschäftsstelle den Termin auf „Durchgeführt“ oder „Verschoben“ gesetzt hat'
+            "
+          >
+            <p-button
+              label="Abrechnung"
+              icon="pi pi-calculator"
+              severity="secondary"
+              [disabled]="!claimable()"
+              (onClick)="openClaim()"
+            />
+          </span>
+        }
         @if (!isOwner()) {
           <span class="avk-spacer"></span>
           <p-button label="Tour löschen" icon="pi pi-trash" severity="danger" (onClick)="confirmDelete()" />
@@ -464,10 +521,14 @@
     [extraCharges]="tour()?.extraCharges ?? null"
     [advances]="tour()?.advances ?? null"
     [equipmentService]="tour()?.equipmentService ?? false"
+    [overnight]="eventRows()[0]?.overnight ?? false"
     (confirmed)="completeReady()"
   />
 
   <avk-homepage-preview-dialog [(visible)]="showPreview" [preview]="homepagePreview()" [loading]="previewLoading()" />
+  @if (tour(); as claimed) {
+    <avk-claim-dialog kind="tours" [eventId]="claimed.id" [(visible)]="showClaim" />
+  }
 
   <!-- Event editing dialog -->
   <p-dialog
@@ -480,77 +541,16 @@
     @if (selectedEventForm(); as ef) {
       <form [formGroup]="ef" class="avk-event-form">
         @if (selectedKind() === 'tour') {
-          <div class="avk-grid-2">
-            <div class="avk-field">
-              <label>Kurztitel</label>
-              <input
-                pInputText
-                formControlName="title"
-                maxlength="30"
-                pTooltip="Kurztitel (max. 30 Zeichen) für die Darstellung im Tourenprogramm auf der Homepage"
-              />
-            </div>
-            <div class="avk-field">
-              <label>Langtitel</label>
-              <input
-                pInputText
-                formControlName="name"
-                maxlength="125"
-                pTooltip="Langtitel (max. 125 Zeichen) für die Detailansicht auf Homepage (kann mit dem Kurztitel übereinstimmen)"
-              />
-            </div>
-          </div>
-        }
-
-        @if (selectedKind() !== 'deadline') {
-          <div class="avk-grid-3">
-            <!-- Die Vorbesprechung dauert nur einen Abend: Startdatum steht hier
-                 in der Zeitzeile, der Treffpunkt bekommt darunter eine eigene. -->
-            @if (selectedKind() === 'preliminary') {
-              <div class="avk-field">
-                <label>Startdatum</label>
-                <p-datepicker
-                  formControlName="startDate"
-                  dateFormat="dd.mm.yy"
-                  appendTo="body"
-                  [minDate]="minDate()"
-                  pTooltip="Startdatum"
-                ></p-datepicker>
-              </div>
-            }
-            @if (selectedKind() === 'tour') {
-              <div class="avk-field">
-                <label>Tageszeit (ca.)</label>
-                <!-- Tageszeit and Startzeit lock each other, see lockStartTimeOrApproximate(). -->
-                <p-select
-                  formControlName="approximateId"
-                  [options]="approximateOptions()"
-                  optionLabel="name"
-                  optionValue="id"
-                  [showClear]="true"
-                  appendTo="body"
-                  pTooltip="Ungefähre Startzeit (wenn keine genaue Zeit angegeben werden kann) – gesperrt, solange eine Startzeit eingetragen ist"
-                />
-              </div>
-            }
-            <div class="avk-field">
-              <label>Startzeit</label>
-              <input
-                pInputText
-                formControlName="startTime"
-                placeholder="HH:MM"
-                pTooltip="Startzeit – gesperrt, solange eine Tageszeit gewählt ist"
-              />
-            </div>
-            <div class="avk-field">
-              <label>Endzeit</label>
-              <input pInputText formControlName="endTime" placeholder="HH:MM" pTooltip="Endzeit" />
-            </div>
-          </div>
-        }
-
-        @if (selectedKind() !== 'preliminary') {
-          <div class="avk-grid-2">
+          <avk-event-fields
+            [form]="ef"
+            [config]="tourEventFields"
+            [approximateOptions]="approximateOptions()"
+            [minDate]="minDate()"
+          />
+        } @else {
+          <!-- Anmeldeschluss: nur das Datum. Vorbesprechung: ein Abend, daher
+               Datum und Zeiten in einer Zeile, darunter der Treffpunkt. -->
+          <div [class]="selectedKind() === 'preliminary' ? 'avk-grid-3' : 'avk-grid-2'">
             <div class="avk-field">
               <label>Startdatum</label>
               <p-datepicker
@@ -561,24 +561,14 @@
                 pTooltip="Startdatum"
               ></p-datepicker>
             </div>
-            @if (selectedKind() === 'tour') {
+            @if (selectedKind() === 'preliminary') {
               <div class="avk-field">
-                <label>Enddatum</label>
-                <!-- Lower bound is the start date itself, so an earlier day cannot
-                     be picked in the first place. -->
-                <p-datepicker
-                  formControlName="endDate"
-                  dateFormat="dd.mm.yy"
-                  appendTo="body"
-                  [minDate]="ef.get('startDate')?.value ?? minDate()"
-                  [class.avk-invalid]="ef.get('endDate')?.hasError('endBeforeStart')"
-                  pTooltip="Enddatum (nur angeben wenn die Veranstaltung länger als einen Tag dauert)"
-                ></p-datepicker>
-                @if (ef.get('endDate')?.hasError('endBeforeStart')) {
-                  <small class="avk-error-text">
-                    Das Enddatum darf nicht vor dem Startdatum liegen.
-                  </small>
-                }
+                <label>Startzeit</label>
+                <avk-time-input formControlName="startTime" tooltip="Startzeit" />
+              </div>
+              <div class="avk-field">
+                <label>Endzeit</label>
+                <avk-time-input formControlName="endTime" tooltip="Endzeit" />
               </div>
             }
           </div>
@@ -600,6 +590,7 @@
                   (onChange)="toggleMeetingOption('seminar', $event.checked)"
                   [binary]="true"
                   inputId="meetingSeminarRoomCheckbox"
+                  [disabled]="locked()"
                 />
                 <label for="meetingSeminarRoomCheckbox">Seminarraum</label>
               </div>
@@ -610,6 +601,7 @@
                   (onChange)="toggleMeetingOption('online', $event.checked)"
                   [binary]="true"
                   inputId="meetingOnlineCheckbox"
+                  [disabled]="locked()"
                 />
                 <label for="meetingOnlineCheckbox">online</label>
               </div>
@@ -622,74 +614,6 @@
               pTooltip="Abweichender Treffpunkt für Ausnahmefälle"
             />
             <small>Für Ausnahmefälle frei eintragbar – die Optionen oben werden dann abgewählt.</small>
-          </div>
-        }
-
-        @if (selectedKind() === 'tour') {
-          <div class="avk-field">
-            <label>Beschreibung</label>
-            <textarea pTextarea formControlName="description" rows="3" class="avk-full"></textarea>
-            <small>Sonderzeichen: ● ○ ➘ ➚ „“ ½ ⅓ ⅔ ¼ ¾</small>
-          </div>
-        }
-
-        @if (selectedKind() === 'tour') {
-          <div class="avk-grid-3">
-            <div class="avk-field">
-              <label>Treffpunkt</label>
-              <input
-                pInputText
-                formControlName="rendezvous"
-                maxlength="75"
-                pTooltip="Treffpunkt für die Abfahrt"
-              />
-            </div>
-            <div class="avk-field">
-              <label>Ausgangsort</label>
-              <input pInputText formControlName="source" maxlength="75" />
-            </div>
-            <div class="avk-field">
-              <label>Übernachtungsort</label>
-              <input pInputText formControlName="location" maxlength="75" />
-            </div>
-          </div>
-
-          <div class="avk-checkbox-row avk-checkbox-row-spread">
-            <div class="avk-checkbox-item">
-              <p-checkbox formControlName="lea" [binary]="true" inputId="leaCheckbox" />
-              <label for="leaCheckbox">Low Emission Adventure</label>
-            </div>
-            <div class="avk-checkbox-item">
-              <p-checkbox formControlName="distal" [binary]="true" inputId="distalCheckbox" />
-              <label for="distalCheckbox">Gemeinschaftsanreise</label>
-            </div>
-            <div class="avk-checkbox-item">
-              <p-checkbox formControlName="publicTransport" [binary]="true" inputId="publicTransportCheckbox" />
-              <label for="publicTransportCheckbox">Öffentliche Anreise</label>
-            </div>
-            <div class="avk-checkbox-item" pTooltip="Reservierungswunsch für das Alpin-Shuttle">
-              <p-checkbox formControlName="shuttleService" [binary]="true" inputId="shuttleServiceCheckbox" />
-              <label for="shuttleServiceCheckbox">Alpin-Shuttle</label>
-            </div>
-          </div>
-          <div class="avk-grid-2">
-            <div class="avk-field">
-              <label>Gesamtfahrstrecke (km)</label>
-              <p-inputnumber
-                formControlName="distance"
-                [min]="0"
-                [max]="9999"
-                pTooltip="Gesamtfahrstrecke der Veranstaltung – Fahrten innerhalb der Tour bitte mitrechnen, auch wenn nur geschätzt"
-              ></p-inputnumber>
-            </div>
-            <div class="avk-field">
-              <label>Tourenportal-Link</label>
-              <input pInputText formControlName="link" maxlength="200" pTooltip="z.B. Alpenvereinaktiv, Outdooractive etc." />
-            </div>
-          </div>
-          <div class="avk-field">
-            <label>Kartenausschnitt-URL</label>
-            <input pInputText formControlName="map" maxlength="100" class="avk-full" />
           </div>
         }
       </form>

@@ -178,6 +178,7 @@ ADMIN_REORDER = (
     {'app': 'server', 'label': 'Qualifikationen', 'models': ('server.Qualification', 'server.QualificationGroup')},
     {'app': 'server', 'label': 'Events', 'models': ('server.Equipment', 'server.Tour', 'server.Category', 'server.CategoryGroup')},
     {'app': 'server', 'label': 'Instructions', 'models': ('server.Instruction', 'server.Topic',)},
+    {'app': 'server', 'label': 'Abrechnung', 'models': ('server.ClaimRates', 'server.ClimbingPrices')},
     'sites'
 )
 
@@ -187,3 +188,9 @@ ADMIN_REORDER = (
 SUPPORT_SUBJECT_PREFIX = '[Webtool-Support]'
 SUPPORT_FROM_EMAIL = 'django@dav-kempten.de'
 SUPPORT_RECIPIENTS = ['johannes.buettner@dav-kempten.de']
+
+# Eingereichte Abrechnungen (server/submissions.py) gehen an die Geschäftsstelle,
+# in der Testphase zusätzlich an den Administrator.
+CLAIM_SUBJECT_PREFIX = '[Webtool-Abrechnung]'
+CLAIM_FROM_EMAIL = SUPPORT_FROM_EMAIL
+CLAIM_RECIPIENTS = ['kurse@dav-kempten.de', 'johannes.buettner@dav-kempten.de']

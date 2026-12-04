@@ -6,7 +6,7 @@ from django.core.mail import send_mail
 from server.models import (
     Instruction, Equipment, Guide, Topic, Category, State, Event, get_default_state
 )
-from server.serializers.frontend.core import EventSerializer, MoneyField, create_event, update_event, move_to_year_season
+from server.serializers.frontend.core import EventSerializer, InternalFieldsMixin, MoneyField, create_event, update_event, move_to_year_season
 
 
 class InstructionListSerializer(serializers.ModelSerializer):
@@ -17,6 +17,8 @@ class InstructionListSerializer(serializers.ModelSerializer):
     startDate = serializers.DateField(source='instruction.start_date', read_only=True)
     endDate = serializers.DateField(source='instruction.end_date', read_only=True)
     guideId = serializers.PrimaryKeyRelatedField(source='guide_id', read_only=True)
+    # Das Team zählt beim Bearbeiten und Abrechnen wie die Leitung.
+    teamIds = serializers.PrimaryKeyRelatedField(source='team', many=True, read_only=True)
     ladiesOnly = serializers.BooleanField(source='ladies_only', read_only=True)
     winter = serializers.BooleanField(source='instruction.reference.category.winter', read_only=True)
     summer = serializers.BooleanField(source='instruction.reference.category.summer', read_only=True)
@@ -36,6 +38,7 @@ class InstructionListSerializer(serializers.ModelSerializer):
             'startDate',
             'endDate',
             'guideId',
+            'teamIds',
             'ladiesOnly',
             'winter',
             'summer',
@@ -56,7 +59,7 @@ class InstructionListSerializer(serializers.ModelSerializer):
             return obj.topic.name
 
 
-class InstructionSerializer(serializers.ModelSerializer):
+class InstructionSerializer(InternalFieldsMixin, serializers.ModelSerializer):
 
     id = serializers.PrimaryKeyRelatedField(source='pk', queryset=Instruction.objects.all(), default=None, allow_null=True)
     reference = serializers.CharField(source='instruction.reference.__str__', read_only=True)
@@ -169,7 +172,9 @@ class InstructionSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         instance = validated_data.pop('pk')
         if instance:
-            return self.update(instance, validated_data)
+            # Kein Upsert: ein POST mit der Id eines bestehenden Termins lief
+            # sonst an der Objektprüfung der View (Eigentümer, Status) vorbei.
+            raise serializers.ValidationError({'id': 'Bestehende Termine werden per PUT geändert.'})
         else:
             event_data = validated_data.pop('instruction')
             event_data.update({'new': True})

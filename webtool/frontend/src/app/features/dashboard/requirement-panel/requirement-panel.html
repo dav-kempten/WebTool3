@@ -2,7 +2,7 @@
   <div class="avk-req-head">
     <div>
       <h2>
-        Bedarf der Saison {{ season() }}
+        {{ youth() ? 'Bedarf Jugend on Tour' : 'Bedarf der Saison' }} {{ season() }}
         <span
           class="avk-req-beta"
           title="Neue Funktion — Zahlen bitte gegenprüfen und Rückmeldung geben."
@@ -10,7 +10,12 @@
         >
       </h2>
       <p>
-        Was an Kursen und Touren gebraucht wird und was schon eingestellt ist.
+        @if (youth()) {
+          Was an Touren „Jugend on Tour“ gebraucht wird und was schon eingestellt ist.
+        } @else {
+          Was an Kursen und Touren (eigens ausgewiesen: „Jugend on Tour“) gebraucht wird und
+          was schon eingestellt ist.
+        }
         @if (periodStart()) {
           <br />
           Gezählt wird vom {{ periodStart() | date: 'dd.MM.yyyy' }} bis zum
@@ -38,7 +43,7 @@
   } @else if (!hasTargets()) {
     <p class="avk-req-empty">
       Für diese Saison ist noch kein Bedarf hinterlegt. Die Zahlen werden im
-      Django-Admin unter „Bedarfe“ gepflegt.
+      Django-Admin unter „Bedarfe“ gepflegt@if (youth()) {, Art „Jugend on Tour“}.
     </p>
   } @else {
     @for (section of sections(); track section.part) {

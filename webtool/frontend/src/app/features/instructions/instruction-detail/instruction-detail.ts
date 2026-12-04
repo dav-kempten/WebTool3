@@ -30,6 +30,10 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { TextareaModule } from 'primeng/textarea';
 import { TooltipModule } from 'primeng/tooltip';
 import { ResponsiveTooltip } from '../../../shared/directives/responsive-tooltip';
+import {
+  EventFields,
+  EventFieldsConfig,
+} from '../../../shared/components/event-fields/event-fields';
 import { ReadyChecklistDialog } from '../../../shared/dialogs/ready-checklist-dialog/ready-checklist-dialog';
 import { guardReadyState, spansSeveralDays } from '../../../shared/util/ready-guard';
 import { MessageModule } from 'primeng/message';
@@ -39,11 +43,12 @@ import { InstructionsStore } from '../../../core/stores/instructions.store';
 import { InstructionService } from '../../../core/services/instruction.service';
 import { ActivityPreview } from '../../../models/preview';
 import { HomepagePreviewDialog } from '../../../shared/dialogs/homepage-preview-dialog/homepage-preview-dialog';
+import { ClaimDialog } from '../../../shared/dialogs/claim-dialog/claim-dialog';
 import { ValuesStore } from '../../../core/stores/values.store';
 import { NamesStore } from '../../../core/stores/names.store';
 import { EventsStore } from '../../../core/stores/events.store';
 import { AuthService } from '../../../core/services/auth.service';
-import { PermissionLevel } from '../../../core/services/permission';
+import { FeatureKey, FeatureService } from '../../../core/services/feature.service';
 import { AutoSaveService } from '../../../core/services/auto-save.service';
 import { BreadcrumbService } from '../../../core/layout/breadcrumb.service';
 import { Instruction } from '../../../models/instruction';
@@ -62,6 +67,7 @@ import {
 } from '../../../shared/util/validators';
 import { describeSaveErrorPath } from '../../../shared/util/save-error';
 import { EQUIPMENT_LIST_URL } from '../../../shared/util/links';
+import { PrintoutService } from '../../../core/services/printout.service';
 import { lockStartTimeOrApproximate } from '../../../shared/util/event-time';
 
 @Component({
@@ -85,9 +91,11 @@ import { lockStartTimeOrApproximate } from '../../../shared/util/event-time';
     TextareaModule,
     TooltipModule,
     ResponsiveTooltip,
+    EventFields,
     MessageModule,
     ReadyChecklistDialog,
     HomepagePreviewDialog,
+    ClaimDialog,
   ],
   providers: [AutoSaveService],
   templateUrl: './instruction-detail.html',
@@ -102,11 +110,13 @@ export class InstructionDetail {
   private names = inject(NamesStore);
   private events = inject(EventsStore);
   private auth = inject(AuthService);
+  private features = inject(FeatureService);
   private confirm = inject(ConfirmationService);
   private fb = inject(FormBuilder);
   private destroyRef = inject(DestroyRef);
   private breadcrumb = inject(BreadcrumbService);
   readonly autoSave = inject(AutoSaveService);
+  private printout = inject(PrintoutService);
 
   private readonly instructionId = computed(() => Number(this.id()));
   readonly instruction = computed<Instruction | undefined>(
@@ -172,34 +182,68 @@ export class InstructionDetail {
   });
 
   private readonly permission = this.auth.permission;
-  readonly isOwner = computed(
-    () => this.permission().guideId === this.instruction()?.guideId,
-  );
-  readonly canView = computed(() => {
-    const level = this.permission().permissionLevel;
-    if (level >= PermissionLevel.coordinator) {
-      return true;
-    }
-    if (level === PermissionLevel.guide) {
-      return this.isOwner();
-    }
-    return false;
+  /** Leitung oder Team: beide bearbeiten den Kurs, solange er "In Arbeit" ist. */
+  readonly isOwner = computed(() => {
+    const me = this.permission().guideId;
+    const course = this.instruction();
+    return me != null && !!course && (course.guideId === me || course.teamIds.includes(me));
   });
+  readonly canView = computed(
+    () => this.auth.isCoordinatorOrAbove() || (this.auth.isGuideOnly() && this.isOwner()),
+  );
   /**
    * Nur die Geschäftsstelle (und Administration) sieht TN-Gebühr und
    * KV-Verlinkung. Die Formularfelder bleiben bestehen, damit die
    * gespeicherten Werte beim Speichern unverändert durchlaufen.
-   *
-   * Achtung: Das gleichnamige isStaff in den Gruppenterminen ist weiter
-   * gefasst und schließt Fachbereichssprecher ein — daher der eigene Name.
    */
-  readonly isOffice = computed(
-    () => this.permission().permissionLevel >= PermissionLevel.staff,
-  );
+  readonly isOffice = this.auth.isOfficeOrAbove;
 
+  /**
+   * Abrechnen dürfen Leitung und Team sowie die Geschäftsstelle (das Backend
+   * prüft es noch einmal) -- solange die Abrechnung im Beta-Test steckt, nur
+   * wenn der Administrator sie freigeschaltet hat.
+   */
+  readonly canClaim = computed(() => {
+    if (!this.features.isEnabled(FeatureKey.claim)) {
+      return false;
+    }
+    return this.isOffice() || this.isOwner();
+  });
+  /**
+   * Abgerechnet wird erst, was durchgeführt oder verschoben ist -- maßgeblich ist der
+   * gespeicherte Status. Das Backend prüft dasselbe (claims.claimable).
+   */
+  readonly claimable = computed(() => {
+    const stateId = this.savedStateId() ?? this.instruction()?.stateId;
+    return stateId === States.FINISHED || stateId === States.POSTPONED;
+  });
+  readonly showClaim = signal(false);
+
+  /**
+   * Trainer bearbeiten nur "In Arbeit"; mit "Fertig" übernimmt die
+   * Geschäftsstelle. Das Backend prüft dasselbe (views/frontend/locks.py).
+   * Maßgeblich ist der gespeicherte Status, nicht das Formular: sonst sperrte
+   * schon die Auswahl von "Fertig", bevor sie gespeichert ist.
+   */
   readonly locked = computed(
-    () => this.isOwner() && (this.instruction()?.stateId ?? 0) > 2,
+    () =>
+      !this.isOffice() &&
+      (this.savedStateId() ?? this.instruction()?.stateId ?? States.WORKING) !== States.WORKING,
   );
+  /** The state as last loaded from or saved to the backend. */
+  private readonly savedStateId = signal<number | undefined>(undefined);
+
+  /** Every save goes through here, so the lock follows the stored state. */
+  private store(instruction: Instruction, silent: boolean, onSaved?: () => void): void {
+    this.instructions.save({
+      instruction,
+      silent,
+      onSaved: () => {
+        this.savedStateId.set(this.instruction()?.stateId);
+        onSaved?.();
+      },
+    });
+  }
 
   readonly stateOptions = computed(() => {
     const states = this.values.states();
@@ -242,6 +286,35 @@ export class InstructionDetail {
   readonly minDate = signal<Date>(tomorrow());
   readonly showEvent = signal(false);
   readonly selectedIsMain = signal(false);
+
+  /**
+   * Felder des Termin-Dialogs, siehe EventFields. Anreise, Fahrstrecke und
+   * Beschreibung gehören zum Haupttermin; die Homepage-Hinweise unter den
+   * Ortsfeldern sieht nur die Geschäftsstelle.
+   */
+  readonly eventFields = computed<EventFieldsConfig>(() => {
+    const main = this.selectedIsMain();
+    return {
+      titles: {
+        title: 'Kurztitel (z.B. Praxistag 1, max. 30 Zeichen) für die Ansicht im Kursprogramm auf der Homepage',
+        name: 'Langtitel (max. 125 Zeichen) für die Detailansicht auf der Homepage',
+      },
+      approximate: true,
+      endDate: 'Enddatum',
+      sourceLabel: 'Kursort',
+      sourceTooltip: 'Treffpunkt vor Ort',
+      locationLabel: 'Übernachtungsort',
+      placeHint: this.isOffice() ? (label: string) => this.homepagePlace(label) : undefined,
+      checkboxes: main ? ['lea', 'distal', 'publicTransport', 'shuttleService'] : [],
+      distance: main
+        ? 'Gesamtfahrstrecke der Veranstaltung – Fahrten innerhalb des Kurses bitte mitrechnen, auch wenn nur geschätzt'
+        : undefined,
+      // Beim Sonderkurs ist dieser Text die Kursbeschreibung — daher doppelt so viel Platz.
+      link: true,
+      map: true,
+      description: main ? { rows: this.isSpecial() ? 6 : 3 } : undefined,
+    };
+  });
   selectedEventForm = signal<FormGroup | undefined>(undefined);
   private selectedEventId: number | null = null;
 
@@ -276,6 +349,21 @@ export class InstructionDetail {
     effect(() => {
       this.breadcrumb.setDetailTitle(this.instruction()?.reference || null);
     });
+
+    // A locked course is read-only: every field greys out, and a disabled
+    // form is never valid, so the auto-save rests too. The meeting dialog
+    // builds its own form, see selectEvent().
+    effect(() => {
+      const form = this.form();
+      if (!form) {
+        return;
+      }
+      if (this.locked()) {
+        form.disable({ emitEvent: false });
+      } else {
+        form.enable({ emitEvent: false });
+      }
+    });
   }
 
   private buildForm(instruction: Instruction): void {
@@ -308,6 +396,7 @@ export class InstructionDetail {
     });
 
     this.needsExtraCategory.set(instruction.categoryId != null);
+    this.savedStateId.set(instruction.stateId);
 
     guardReadyState(group.get('stateId')!, {
       current: () => this.instruction()?.stateId,
@@ -328,6 +417,9 @@ export class InstructionDetail {
    * shows; otherwise it would stay saved but invisible.
    */
   toggleExtraCategory(checked: boolean): void {
+    if (this.locked()) {
+      return;
+    }
     this.needsExtraCategory.set(checked);
     if (!checked) {
       this.form()?.get('categoryId')?.setValue(null);
@@ -352,8 +444,37 @@ export class InstructionDetail {
    */
   readonly wantsShuttle = computed(() => this.eventRows()[0]?.shuttleService ?? false);
 
+  /**
+   * "Kurs mit Übernachtung" gehört zum Haupttermin, steht aber bei den
+   * Kursspezifika. Dessen Formular entsteht erst mit dem Termin-Dialog, also
+   * geht der Haken wie applyEvent() direkt in den Store.
+   */
+  readonly overnight = computed(() => this.eventRows()[0]?.overnight ?? false);
+
+  setOvernight(checked: boolean): void {
+    const id = this.instruction()?.instructionId;
+    if (id == null || this.locked()) {
+      return;
+    }
+    this.instructions.updateEventLocal(id, { overnight: checked });
+    // Mark the main form dirty so the next save/auto-save persists it.
+    this.form()?.markAsDirty();
+  }
+
   approximateName(id: number | null): string {
     return id == null ? '' : (this.values.approximateById().get(id)?.name ?? '');
+  }
+
+  /**
+   * Sagt unter einem Ortsfeld im Termin-Dialog, wo es auf der Homepage landet.
+   * Muss zu `Instruction.details()` bzw. `Event.places()` im Backend passen:
+   * beim Haupttermin eine eigene Zeile unter "Termin:", bei den weiteren
+   * Terminen beschriftet in der Terminzeile.
+   */
+  homepagePlace(label: string): string {
+    return this.selectedIsMain()
+      ? `Homepage: eigene Zeile „${label}:“ unter dem Termin`
+      : `Homepage: „${label}: …“ in der Zeile unter „Weitere Termine“`;
   }
 
   /** Date column: multi-day events are shown as a range. */
@@ -382,6 +503,8 @@ export class InstructionDetail {
       distal: [event.distal],
       publicTransport: [event.publicTransport],
       shuttleService: [event.shuttleService],
+      link: [event.link],
+      map: [event.map],
     });
 
     // The end-date validator reads the start date, so moving the start has to
@@ -394,6 +517,10 @@ export class InstructionDetail {
         group.get('endDate')!.updateValueAndValidity({ emitEvent: false }),
       );
     lockStartTimeOrApproximate(group, this.destroyRef);
+    // A locked course shows its meetings read-only.
+    if (this.locked()) {
+      group.disable({ emitEvent: false });
+    }
 
     this.selectedEventForm.set(group);
     this.showEvent.set(true);
@@ -401,7 +528,7 @@ export class InstructionDetail {
 
   applyEvent(): void {
     const form = this.selectedEventForm();
-    if (!form || this.selectedEventId == null) {
+    if (!form || this.selectedEventId == null || this.locked()) {
       return;
     }
     const value = form.getRawValue();
@@ -417,14 +544,14 @@ export class InstructionDetail {
 
   addMeeting(): void {
     const instruction = this.instruction();
-    if (instruction) {
+    if (instruction && !this.locked()) {
       this.instructions.addMeeting({ instruction, isIndoor: this.isIndoor() });
     }
   }
 
   removeMeeting(eventId: number): void {
     const instruction = this.instruction();
-    if (!instruction) {
+    if (!instruction || this.locked()) {
       return;
     }
     this.confirm.confirm({
@@ -439,8 +566,8 @@ export class InstructionDetail {
 
   persist(silent = false): void {
     const instruction = this.instruction();
-    if (instruction) {
-      this.instructions.save({ instruction, silent });
+    if (instruction && !this.locked()) {
+      this.store(instruction, silent);
     }
   }
 
@@ -471,7 +598,47 @@ export class InstructionDetail {
       load();
       return;
     }
-    this.instructions.save({ instruction, silent: true, onSaved: load });
+    this.store(instruction, true, load);
+    this.form()?.markAsPristine();
+  }
+
+  readonly printing = signal(false);
+
+  /**
+   * The trainer printout for filing. Saved first like the preview, so the PDF
+   * shows what is in the form; a locked course is printed as stored.
+   */
+  /**
+   * Öffnet die Abrechnung. Wie beim Ausdruck wird vorher gespeichert, damit
+   * die Vorbelegung (Zeiten, km …) dem Formular entspricht.
+   */
+  openClaim(): void {
+    const item = this.instruction();
+    if (!item) {
+      return;
+    }
+    if (this.locked()) {
+      this.showClaim.set(true);
+      return;
+    }
+    this.store(item, true, () => this.showClaim.set(true));
+    this.form()?.markAsPristine();
+  }
+
+  print(): void {
+    const instruction = this.instruction();
+    if (!instruction || this.printing()) {
+      return;
+    }
+    const load = () => {
+      this.printing.set(true);
+      this.printout.download('instructions', instruction.id, () => this.printing.set(false));
+    };
+    if (this.locked()) {
+      load();
+      return;
+    }
+    this.store(instruction, true, load);
     this.form()?.markAsPristine();
   }
 
@@ -482,6 +649,28 @@ export class InstructionDetail {
 
   /** "Speichern + Fertig" is only offered while the course is still In Arbeit. */
   readonly isWorking = computed(() => this.instruction()?.stateId === States.WORKING);
+
+  /**
+   * Solange die Geschäftsstelle einen abgegebenen Kurs noch nicht freigegeben
+   * hat, holt der Trainer ihn zurück auf "In Arbeit" (reopen im Backend).
+   */
+  readonly canReopen = computed(() => !this.isOffice() && this.savedStateId() === States.READY);
+
+  reopen(): void {
+    const instruction = this.instruction();
+    if (!instruction || !this.canReopen()) {
+      return;
+    }
+    this.instructions.reopen({
+      id: instruction.id,
+      onDone: () => {
+        // The store holds the reloaded course; bring the form's state along
+        // without firing the ready guard or the store mirror.
+        this.form()?.get('stateId')?.setValue(States.WORKING, { emitEvent: false });
+        this.savedStateId.set(States.WORKING);
+      },
+    });
+  }
 
   readonly showReadyChecklist = signal(false);
   /** Set only while the confirmed checklist hands the course in, see guardReadyState(). */

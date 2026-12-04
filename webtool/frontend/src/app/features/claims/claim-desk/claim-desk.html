@@ -1,0 +1,284 @@
+<section class="avk-page">
+  @if (!enabled()) {
+    <p-message severity="info" text="Die Abrechnung ist derzeit nicht freigeschaltet (Beta-Schalter „Abrechnung“ auf dem Dashboard)." />
+  } @else {
+    <div class="avk-list-toolbar">
+      <p-selectButton
+        [options]="kindOptions"
+        [ngModel]="filter().kind"
+        (onChange)="setFilter({ kind: $event.value })"
+        optionLabel="label"
+        optionValue="value"
+        [allowEmpty]="false"
+      />
+      <span class="avk-spacer"></span>
+      <p-button
+        [label]="'Als ausgezahlt vermerken' + (payable().length ? ' (' + payable().length + ')' : '')"
+        icon="pi pi-euro"
+        severity="secondary"
+        [disabled]="!payable().length"
+        pTooltip="Geprüfte Abrechnungen ankreuzen und gemeinsam als ausgezahlt vermerken, z. B. nach einer Sammelüberweisung"
+        tooltipPosition="bottom"
+        (onClick)="confirmBulkPaid()"
+      />
+      <p-button
+        [label]="selection().length ? 'Auswahl exportieren (' + selection().length + ')' : 'Liste exportieren'"
+        icon="pi pi-download"
+        severity="secondary"
+        [disabled]="!visible().length"
+        pTooltip="CSV für die Buchhaltung (öffnet in Excel), mit IBAN"
+        tooltipPosition="bottom"
+        (onClick)="exportCsv()"
+      />
+    </div>
+
+    @if (loadError()) {
+      <p-message severity="error" [text]="loadError()" />
+    }
+
+    <p-table
+      [value]="visible()"
+      [selection]="selection()"
+      (selectionChange)="selection.set($event)"
+      [paginator]="true"
+      [rows]="50"
+      [rowsPerPageOptions]="[20, 50, 100]"
+      dataKey="id"
+      styleClass="p-datatable-sm p-datatable-striped avk-stack-table avk-stack-desk"
+    >
+      <ng-template #caption>
+        <div class="avk-table-caption">
+          <p-iconfield iconPosition="left">
+            <p-inputicon styleClass="pi pi-search" />
+            <input
+              pInputText
+              type="text"
+              maxlength="50"
+              placeholder="Code, Titel, Trainer, Mitgliedsnr."
+              [ngModel]="filter().text"
+              (ngModelChange)="setFilter({ text: $event })"
+            />
+          </p-iconfield>
+          <div class="avk-desk-filters">
+            <p-select
+              [options]="seasonOptions()"
+              [ngModel]="filter().season"
+              (onChange)="setFilter({ season: $event.value })"
+              optionLabel="label"
+              optionValue="value"
+            />
+            <p-select
+              [options]="stageOptions"
+              [ngModel]="filter().stage"
+              (onChange)="setFilter({ stage: $event.value })"
+              optionLabel="label"
+              optionValue="value"
+            />
+          </div>
+        </div>
+      </ng-template>
+
+      <ng-template #header>
+        <tr>
+          <th class="avk-desk-check"><p-tableHeaderCheckbox /></th>
+          <th>Buchungscode</th>
+          <th>Veranstaltung</th>
+          <th>Trainer</th>
+          <th class="avk-desk-right">Betrag</th>
+          <th>Status</th>
+          <th>Eingereicht</th>
+        </tr>
+      </ng-template>
+
+      <ng-template #body let-row>
+        <tr [class.avk-desk-active]="row.id === openId()">
+          <td class="avk-desk-check avk-cell-check"><p-tableCheckbox [value]="row" /></td>
+          <td (click)="show(row)" class="avk-link-cell avk-cell-ref">
+            <strong>{{ row.reference || '–' }}</strong>
+            <div class="avk-desk-muted">{{ kindLabel(row) }}</div>
+          </td>
+          <td (click)="show(row)" class="avk-link-cell avk-cell-title">
+            {{ row.title }}
+            <div class="avk-desk-muted">{{ row.eventDate | date: 'dd.MM.yyyy' }}</div>
+          </td>
+          <td (click)="show(row)" class="avk-link-cell avk-cell-guide">
+            {{ row.trainerName }}
+            <div class="avk-desk-muted">{{ row.memberId }}</div>
+          </td>
+          <td (click)="show(row)" class="avk-link-cell avk-desk-right avk-cell-amount">
+            {{ euro(row.total) }}
+            @if (row.version > 1) {
+              <div class="avk-desk-muted">Fassung {{ row.version }}</div>
+            }
+          </td>
+          <td (click)="show(row)" class="avk-link-cell avk-cell-state">
+            <p-tag [value]="stageLabel(row.stage)" [severity]="severity(row.stage)" />
+            @if (row.handlerName && (row.stage === 'working' || row.stage === 'query')) {
+              <div class="avk-desk-muted">{{ row.handlerName }}</div>
+            }
+          </td>
+          <td (click)="show(row)" class="avk-link-cell avk-cell-confirmed">{{ row.confirmed | date: 'dd.MM.yyyy' }}</td>
+        </tr>
+      </ng-template>
+
+      <ng-template #footer>
+        @if (visible().length) {
+          <tr>
+            <td colspan="4">{{ visible().length }} Abrechnung{{ visible().length === 1 ? '' : 'en' }}</td>
+            <td class="avk-desk-right">{{ euro(total()) }}</td>
+            <td colspan="2"></td>
+          </tr>
+        }
+      </ng-template>
+
+      <ng-template #emptymessage>
+        <tr>
+          <td colspan="7" class="avk-empty">
+            {{ loaded() ? 'Keine Abrechnungen für diese Auswahl.' : 'Abrechnungen werden geladen …' }}
+          </td>
+        </tr>
+      </ng-template>
+    </p-table>
+  }
+</section>
+
+<p-drawer
+  [visible]="openId() !== null"
+  (visibleChange)="close($event)"
+  position="right"
+  styleClass="avk-desk-drawer"
+  [header]="open() ? (open()!.reference || 'Blanko') + ' · ' + open()!.trainerName : ''"
+>
+  @if (open(); as row) {
+    <div class="avk-desk-panel">
+      <section>
+        <div class="avk-desk-head">
+          <p-tag [value]="stageLabel(row.stage)" [severity]="severity(row.stage)" />
+          @if (row.handlerName) {
+            <span class="avk-desk-muted">bearbeitet von {{ row.handlerName }}</span>
+          }
+        </div>
+        <h3>{{ row.title }}</h3>
+        <dl class="avk-desk-facts">
+          <dt>Art</dt>
+          <dd>{{ kindLabel(row) }}</dd>
+          <dt>Veranstaltung am</dt>
+          <dd>{{ (row.eventDate | date: 'dd.MM.yyyy') || '–' }}</dd>
+          <dt>Trainer</dt>
+          <dd>{{ row.trainerName }} @if (row.memberId) { ({{ row.memberId }}) }</dd>
+          <dt>Fassung</dt>
+          <dd>{{ row.version }} vom {{ row.confirmed | date: 'dd.MM.yyyy HH:mm' }}</dd>
+          <dt>Betrag</dt>
+          <dd><strong>{{ euro(row.total) }}</strong></dd>
+        </dl>
+        @if (link(row); as target) {
+          <a [routerLink]="target" class="avk-desk-link">
+            <i class="pi pi-external-link" aria-hidden="true"></i>
+            {{ kindName(row) }} öffnen
+          </a>
+        }
+      </section>
+
+      @if (row.stage === 'query' && row.query) {
+        <div class="avk-desk-query">
+          <strong>Offene Rückfrage</strong>
+          <p>{{ row.query }}</p>
+        </div>
+      }
+
+      <section>
+        <h4>Schritte</h4>
+        <div class="avk-desk-actions">
+          @for (action of stepActions(); track action) {
+            <p-button
+              [label]="buttons[action].label"
+              [icon]="buttons[action].icon"
+              size="small"
+              [severity]="buttons[action].primary ? undefined : 'secondary'"
+              [outlined]="!buttons[action].primary"
+              [loading]="busy()"
+              (onClick)="run(action)"
+            />
+          }
+        </div>
+        <textarea
+          pTextarea
+          rows="3"
+          maxlength="2000"
+          class="avk-desk-text"
+          placeholder="Text für eine Rückfrage an den Trainer oder eine interne Notiz"
+          [ngModel]="text()"
+          (ngModelChange)="text.set($event)"
+        ></textarea>
+        <div class="avk-desk-actions">
+          <p-button
+            label="Rückfrage senden"
+            icon="pi pi-send"
+            size="small"
+            severity="warn"
+            [disabled]="!canQuery() || !text().trim() || busy()"
+            pTooltip="Geht per Mail an den Trainer; er sieht sie auch im Abrechnungsdialog"
+            (onClick)="run('query', text())"
+          />
+          <p-button
+            label="Interne Notiz"
+            icon="pi pi-lock"
+            size="small"
+            severity="secondary"
+            [outlined]="true"
+            [disabled]="!text().trim() || busy()"
+            pTooltip="Nur in der Historie, der Trainer sieht sie nicht"
+            (onClick)="run('note', text())"
+          />
+        </div>
+      </section>
+
+      <section>
+        <h4>Fassungen</h4>
+        @if (history(); as h) {
+          <ul class="avk-desk-versions">
+            @for (v of h.versions; track v.id) {
+              <li [class.avk-desk-superseded]="v.status === 'superseded'">
+                <span>Fassung {{ v.version }}</span>
+                <span>{{ v.confirmed | date: 'dd.MM.yyyy HH:mm' }}</span>
+                <span class="avk-desk-right">{{ euro(v.total) }}</span>
+                <span class="avk-desk-muted">{{ v.status === 'superseded' ? 'ersetzt' : stageLabel(v.stage) }}</span>
+                <p-button icon="pi pi-file-pdf" [text]="true" size="small" severity="secondary"
+                          ariaLabel="PDF dieser Fassung" (onClick)="downloadVersion(v)" />
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="avk-desk-muted">Wird geladen …</p>
+        }
+      </section>
+
+      <section>
+        <h4>Historie</h4>
+        @if (history(); as h) {
+          <ol class="avk-desk-history">
+            @for (e of h.events; track e.id) {
+              <li [class.avk-desk-internal]="e.internal" [class.avk-desk-query-event]="e.action === 'query'">
+                <div class="avk-desk-history-head">
+                  <span class="avk-desk-muted">{{ e.created | date: 'dd.MM.yyyy HH:mm' }}</span>
+                  <strong>
+                    @if (e.internal) {
+                      <i class="pi pi-lock" aria-hidden="true"></i>
+                    }
+                    {{ e.label }}
+                  </strong>
+                  <span class="avk-desk-muted">Fassung {{ e.version }}@if (e.user) { · {{ e.user }} }</span>
+                </div>
+                @if (e.text && e.action !== 'submitted') {
+                  <p>{{ e.text }}</p>
+                }
+              </li>
+            } @empty {
+              <li class="avk-desk-muted">Noch keine Einträge.</li>
+            }
+          </ol>
+        }
+      </section>
+    </div>
+  }
+</p-drawer>

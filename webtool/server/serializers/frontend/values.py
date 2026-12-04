@@ -30,6 +30,7 @@ class CollectiveListField(serializers.ListField):
     name = serializers.CharField(read_only=True)
     managers = serializers.PrimaryKeyRelatedField(source='managers', many=True, default=[], read_only=True)
     description = serializers.CharField(read_only=True)
+    youth = serializers.BooleanField(read_only=True)
 
 
 class TopicListField(serializers.ListField):

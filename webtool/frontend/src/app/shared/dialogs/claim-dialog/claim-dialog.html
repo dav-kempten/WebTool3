@@ -1,0 +1,518 @@
+<p-dialog
+  [header]="title()"
+  [modal]="true"
+  [visible]="visible()"
+  (visibleChange)="visible.set($event)"
+  [style]="{ width: '60rem' }"
+  [breakpoints]="{ '960px': '95vw' }"
+>
+  @if (loadError()) {
+    <p-message severity="error" text="Die Abrechnung konnte nicht geladen werden. Abrechnen können nur Leitung und Team sowie die Geschäftsstelle." />
+  } @else if (!defaults() || !claim()) {
+    <p>Daten der Veranstaltung werden geladen …</p>
+  } @else {
+    @let d = defaults()!;
+    @let c = claim()!;
+    <div class="avk-claim">
+      @for (q of openQueries(); track q.id) {
+        <div class="avk-claim-query" role="alert">
+          <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+          <div>
+            <strong>Rückfrage der Geschäftsstelle{{ isOfficeUser() ? ' an ' + q.trainerName : '' }} zu Fassung {{ q.version }}:</strong>
+            <p>{{ q.query }}</p>
+            <span class="avk-claim-muted">Bitte korrigieren und noch einmal einreichen – die neue Fassung ersetzt die alte.</span>
+          </div>
+        </div>
+      }
+      @if (isCorrection()) {
+        @let prev = previousVersion()!;
+        <div class="avk-claim-correction" role="note">
+          <i class="pi pi-pencil" aria-hidden="true"></i>
+          <div>
+            <strong>Korrektur deiner Abrechnung (Fassung {{ prev.version }} vom {{ prev.confirmed | date: 'dd.MM.yyyy' }}, {{ stageLabel(prev) }})</strong>
+            <p>
+              Unten stehen deine eingereichten Angaben und Belege. Ändere, was nicht stimmt, und reiche die Korrektur
+              ein – die neue Fassung ersetzt die alte.
+              @if (prev.paid) {
+                Sie ist schon ausgezahlt; die Geschäftsstelle bekommt die Korrektur mit einem Hinweis darauf.
+              }
+            </p>
+          </div>
+        </div>
+      }
+      @if (isClimbing()) {
+        <p class="avk-claim-muted">
+          Abrechnung für Kurse der Kletterschule, Honorar nach der Preisliste. Gespeichert wird erst beim Einreichen.
+        </p>
+
+        <section>
+          <h3>Kurs</h3>
+          <div class="avk-claim-grid">
+            <label class="avk-claim-field">
+              <span>Buchungscode Kurs</span>
+              <input pInputText pSize="small" maxlength="20" [ngModel]="c.eventReference"
+                     (ngModelChange)="patch({ eventReference: $event })" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Datum Kurs *</span>
+              <input pInputText pSize="small" type="date" [ngModel]="c.eventBegin"
+                     (ngModelChange)="patch({ eventBegin: $event || null })" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Teilnehmer*innen</span>
+              <p-inputnumber [ngModel]="c.participants" (ngModelChange)="patch({ participants: $event })" [min]="0" [max]="999" size="small" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Leiter*innen</span>
+              <p-inputnumber [ngModel]="c.leaders" (ngModelChange)="patch({ leaders: $event ?? 1 })"
+                             [min]="1" [max]="30" size="small" />
+            </label>
+            @if (replaceOptions().length > 1) {
+              <label class="avk-claim-field avk-claim-span2">
+                <span>Korrektur?</span>
+                <p-select [options]="replaceOptions()" optionLabel="label" optionValue="value" [ngModel]="c.replaces"
+                          (ngModelChange)="chooseReplaces($event)" appendTo="body" size="small" />
+              </label>
+            }
+          </div>
+        </section>
+      } @else if (isBlank()) {
+        <p class="avk-claim-muted">
+          Blanko-Formular für eine Veranstaltung, die nicht im WebTool steht. Gespeichert wird erst beim Einreichen.
+        </p>
+
+        <!-- Die Veranstaltung, die sonst aus Tour, Kurs oder Gruppentermin käme -->
+        <section>
+          <h3>Veranstaltung</h3>
+          <div class="avk-claim-grid">
+            <label class="avk-claim-field">
+              <span>Art</span>
+              <p-select [options]="eventKinds" optionLabel="label" optionValue="value" [ngModel]="c.eventKind"
+                        (ngModelChange)="patch({ eventKind: $event })" appendTo="body" size="small" />
+            </label>
+            <label class="avk-claim-field avk-claim-span2">
+              <span>Veranstaltung</span>
+              <input pInputText pSize="small" maxlength="200" [ngModel]="c.eventTitle"
+                     (ngModelChange)="patch({ eventTitle: $event })" placeholder="z. B. Kletterkurs für die Jugend" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Buchungscode (falls vorhanden)</span>
+              <input pInputText pSize="small" maxlength="20" [ngModel]="c.eventReference"
+                     (ngModelChange)="patch({ eventReference: $event })" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Ort</span>
+              <input pInputText pSize="small" maxlength="100" [ngModel]="c.eventPlace"
+                     (ngModelChange)="patch({ eventPlace: $event })" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Beginn</span>
+              <input pInputText pSize="small" type="date" [ngModel]="c.eventBegin"
+                     (ngModelChange)="patch({ eventBegin: $event || null })" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Ende</span>
+              <input pInputText pSize="small" type="date" [ngModel]="c.eventEnd"
+                     (ngModelChange)="patch({ eventEnd: $event || null })" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Anzahl Leiter</span>
+              <p-inputnumber [ngModel]="c.leaders" (ngModelChange)="patch({ leaders: $event ?? 1 })"
+                             [min]="1" [max]="30" size="small" />
+            </label>
+            @if (replaceOptions().length > 1) {
+              <label class="avk-claim-field avk-claim-span2">
+                <span>Korrektur?</span>
+                <p-select [options]="replaceOptions()" optionLabel="label" optionValue="value" [ngModel]="c.replaces"
+                          (ngModelChange)="chooseReplaces($event)" appendTo="body" size="small" />
+              </label>
+            }
+          </div>
+        </section>
+      } @else {
+        <p class="avk-claim-muted">
+          <strong>{{ d.reference }}</strong> · {{ d.title }} · {{ d.begin }} – {{ d.end }} ·
+          {{ kindText() }}. Alles ist korrigierbar; gespeichert wird erst beim Einreichen.
+        </p>
+      }
+
+      <!-- Person und Konto -->
+      <section>
+        <h3>Trainer*in &amp; Konto</h3>
+        <div class="avk-claim-grid">
+          @if (canChooseTrainer()) {
+            <label class="avk-claim-field">
+              <span>Abrechnende Person</span>
+              <p-select [options]="d.trainers" optionLabel="name" optionValue="id" [ngModel]="c.trainerId"
+                        (ngModelChange)="chooseTrainer($event)" appendTo="body" size="small" />
+            </label>
+          }
+          <label class="avk-claim-field">
+            <span>Name</span>
+            <input pInputText pSize="small" maxlength="100" [ngModel]="c.name" (ngModelChange)="patch({ name: $event })" />
+          </label>
+          <label class="avk-claim-field">
+            <span>Telefon</span>
+            <input pInputText pSize="small" maxlength="75" [ngModel]="c.phone" (ngModelChange)="patch({ phone: $event })" />
+          </label>
+          <label class="avk-claim-field">
+            <span>Mitgliedsnummer</span>
+            <input pInputText pSize="small" maxlength="20" [ngModel]="c.memberId" (ngModelChange)="patch({ memberId: $event })" />
+          </label>
+          <label class="avk-claim-field avk-claim-span2">
+            <span>Anschrift</span>
+            <input pInputText pSize="small" maxlength="300" [ngModel]="c.address" (ngModelChange)="patch({ address: $event })"
+                   placeholder="Straße, PLZ Ort – leer lassen = von Hand" />
+          </label>
+          <label class="avk-claim-field">
+            <span>Qualifikation</span>
+            <input pInputText pSize="small" maxlength="200" [ngModel]="c.qualification" (ngModelChange)="patch({ qualification: $event })" />
+          </label>
+          <label class="avk-claim-field avk-claim-span2">
+            <span>IBAN *</span>
+            <input pInputText pSize="small" maxlength="42" autocomplete="off" spellcheck="false" class="avk-claim-iban"
+                   [ngModel]="c.iban" (ngModelChange)="setIban($event)" (blur)="tidyIban()" [class.p-invalid]="ibanInvalid()"
+                   placeholder="DE12 3456 7890 1234 5678 90" />
+            @if (ibanInvalid()) {
+              <small class="avk-claim-error">Die IBAN stimmt nicht (Länge oder Prüfziffer).</small>
+            } @else if (ibanMissing()) {
+              <small class="avk-claim-muted">Pflichtfeld – ohne IBAN kein Einreichen.</small>
+            }
+          </label>
+          <label class="avk-claim-field">
+            <span>Bank</span>
+            <input pInputText pSize="small" maxlength="80" [ngModel]="c.bank" (ngModelChange)="patch({ bank: $event })" />
+          </label>
+        </div>
+      </section>
+
+      @if (isClimbing()) {
+        <!-- Kletterschule: Honorar nach der Preisliste -->
+        <section>
+          <h3>Aufwandsentschädigung / Honorar <span class="avk-claim-muted">Kurs ankreuzen bzw. Stunden oder Tage eintragen</span></h3>
+          <ul class="avk-claim-prices">
+            @for (row of climbingRows(); track row.price.label) {
+              <li [class.avk-claim-chosen]="(row.entry?.quantity ?? 0) > 0">
+                <span class="avk-claim-price-label">
+                  {{ row.price.label }}{{ requirementMarks().get(row.price.requirement) ?? '' }}
+                </span>
+                <span class="avk-claim-muted avk-claim-price-rate">{{ euro(row.price.amount) }}{{ unitText(row.price) }}</span>
+                @if (row.price.unit === 'flat') {
+                  <p-checkbox [binary]="true" [ngModel]="(row.entry?.quantity ?? 0) > 0"
+                              (ngModelChange)="setItem(row.price.label, $event ? 1 : 0)" [ariaLabel]="row.price.label" />
+                } @else {
+                  <p-inputnumber [ngModel]="row.entry?.quantity || null" (ngModelChange)="setItem(row.price.label, $event)"
+                                 [min]="0" [max]="500" [maxFractionDigits]="2"
+                                 [suffix]="row.price.unit === 'hour' ? ' Std.' : ' Tage'" size="small"
+                                 [ariaLabel]="row.price.label" />
+                }
+                <input pInputText pSize="small" maxlength="200" class="avk-claim-grow" [ngModel]="row.entry?.note ?? ''"
+                       (change)="setItemNote(row, $any($event.target).value)" placeholder="Bemerkung" aria-label="Bemerkung" />
+                <span class="avk-claim-amount">{{ itemAmount(row.price, row.entry) }}</span>
+              </li>
+            }
+          </ul>
+          @if (requirementMarks().size) {
+            <p class="avk-claim-muted">
+              @for (mark of requirementMarks(); track mark[0]) {
+                <span class="avk-claim-footnote">{{ mark[1] }}) {{ mark[0] }}</span>
+              }
+            </p>
+          }
+          @if (unknownItems().length) {
+            <p class="avk-claim-warn-text">
+              ⚠ Nicht in der Preisliste vom Kurstag: {{ unknownItems().join(', ') }}. Bitte neu auswählen.
+            </p>
+          }
+        </section>
+      } @else {
+      <!-- Aufwandsentschädigung -->
+      <section>
+        <h3>
+          Aufwandsentschädigung
+          @if (isCourse()) {
+            <p-select class="avk-claim-level" [options]="levelOptions()" optionLabel="label" optionValue="value"
+                      [ngModel]="c.level" (ngModelChange)="patch({ level: $event })" appendTo="body" size="small" />
+          }
+        </h3>
+        <p class="avk-claim-muted">
+          @if (isCourse()) {
+            bis 3 Std. {{ euro(d.rates.course[c.level][0]) }}/Std. · bis 6 Std. {{ euro(d.rates.course[c.level][1]) }} ·
+            ab 6 Std. {{ euro(d.rates.course[c.level][2]) }} · Vorbesprechung {{ euro(d.rates.preliminary) }}
+            @if (suggestedLevel() && suggestedLevel() !== c.level) {
+              · laut Qualifikation: {{ d.rates.levels[suggestedLevel()!] }}
+            }
+          } @else {
+            je Tag bis 6 Std. {{ euro(d.rates.tour.short) }}, ab 6 Std. {{ euro(d.rates.tour.long) }} – ab Treffpunkt mit der Gruppe
+          }
+        </p>
+        @if (hasEstimatedDays()) {
+          <p class="avk-claim-warn-text">⚠ Ohne genaue Zeiten im WebTool sind 8 Std. angenommen – bitte prüfen.</p>
+        }
+        <div class="avk-claim-days">
+          @for (day of c.days; track $index; let i = $index) {
+            <div class="avk-claim-day">
+              <input pInputText pSize="small" type="date" [ngModel]="day.date" (ngModelChange)="setDay(i, { date: $event })" aria-label="Datum" />
+              <p-inputnumber [ngModel]="day.hours" (ngModelChange)="setDay(i, { hours: $event ?? 0 })" [min]="0" [max]="24"
+                             [step]="0.25" [maxFractionDigits]="2" suffix=" h" size="small" ariaLabel="Stunden"
+                             [class.avk-claim-estimated]="day.estimated" />
+              @if (isCourse()) {
+                <p-select [options]="dayKinds" optionLabel="label" optionValue="value" [ngModel]="day.kind"
+                          (ngModelChange)="setDay(i, { kind: $event })" appendTo="body" size="small" />
+              }
+              <span class="avk-claim-amount">{{ dayAmount(i) }}</span>
+              <p-button icon="pi pi-times" [text]="true" size="small" severity="secondary" (onClick)="removeDay(i)" ariaLabel="Tag entfernen" />
+            </div>
+          }
+        </div>
+        <p-button label="Tag" icon="pi pi-plus" [text]="true" size="small" (onClick)="addDay()" />
+
+        <div class="avk-claim-subhead">
+          Übernachtungen
+          <span class="avk-claim-muted">pauschal {{ euro(d.rates.nightFlat) }}, mit Beleg bis {{ euro(d.rates.nightMax) }} (ohne Verpflegung)</span>
+        </div>
+        <div class="avk-claim-days">
+          @for (night of c.nights; track $index; let i = $index) {
+            <div class="avk-claim-day">
+              <span class="avk-claim-muted">Nacht {{ i + 1 }}</span>
+              <p-inputnumber [ngModel]="night.receipt" (ngModelChange)="setNight(i, $event)" mode="currency" currency="EUR"
+                             locale="de-DE" [min]="0" placeholder="Beleg (leer = pauschal)" size="small" ariaLabel="Betrag laut Beleg" />
+              <span class="avk-claim-amount">{{ nightAmount(i) }}</span>
+              <p-button icon="pi pi-times" [text]="true" size="small" severity="secondary" (onClick)="removeNight(i)" ariaLabel="Nacht entfernen" />
+            </div>
+          }
+        </div>
+        @if (nightNeedsReceipt()) {
+          <p class="avk-claim-warn-text">
+            ⚠ Übernachtungskosten über {{ euro(d.rates.nightFlat) }}: Der Beleg muss unbedingt hochgeladen (unten bei „Belege“) bzw. beigefügt werden.
+          </p>
+        }
+        <p-button label="Nacht" icon="pi pi-plus" [text]="true" size="small" (onClick)="addNight()" />
+      </section>
+
+      <!-- Fahrtkosten -->
+      <section>
+        <h3>Fahrtkosten</h3>
+        @if (d.shuttle) {
+          <p class="avk-claim-muted">Sektionsbus/Alpin-Shuttle gebucht: dafür gibt es kein km-Geld, die Spritkosten tragen die Teilnehmer*innen.</p>
+        }
+        <div class="avk-claim-grid">
+          <label class="avk-claim-field">
+            <span>Ort Fahrtbeginn</span>
+            <input pInputText pSize="small" maxlength="80" [ngModel]="c.travelFrom" (ngModelChange)="patch({ travelFrom: $event })" />
+          </label>
+          <label class="avk-claim-field">
+            <span>Ort Fahrtziel</span>
+            <input pInputText pSize="small" maxlength="80" [ngModel]="c.travelTo" (ngModelChange)="patch({ travelTo: $event })" />
+          </label>
+          <label class="avk-claim-field">
+            <span>PKW ({{ euro(d.rates.kmCar) }}/km)</span>
+            <p-inputnumber [ngModel]="c.carKm" (ngModelChange)="patch({ carKm: $event ?? 0 })" [min]="0" [max]="20000" suffix=" km" size="small" />
+          </label>
+          <label class="avk-claim-field">
+            <span>Leiter als Mitfahrer ({{ euro(d.rates.kmPassenger) }}/km)</span>
+            <p-inputnumber [ngModel]="c.passengerKm" (ngModelChange)="patch({ passengerKm: $event ?? 0 })" [min]="0" [max]="20000" suffix=" km" size="small" />
+          </label>
+          <label class="avk-claim-field">
+            <span>Fahrrad ({{ euro(d.rates.kmBike) }}/km)</span>
+            <p-inputnumber [ngModel]="c.bikeKm" (ngModelChange)="patch({ bikeKm: $event ?? 0 })" [min]="0" [max]="20000" suffix=" km" size="small" />
+          </label>
+          <label class="avk-claim-field">
+            <span>Bahn/ÖPNV nach Beleg</span>
+            <span class="avk-claim-inline">
+              <p-inputnumber [ngModel]="c.publicTransport" (ngModelChange)="patch({ publicTransport: $event })" mode="currency"
+                             currency="EUR" locale="de-DE" [min]="0" size="small" />
+              <p-select [options]="bahncards()" optionLabel="label" optionValue="value" [ngModel]="c.bahncard"
+                        (ngModelChange)="patch({ bahncard: $event })" appendTo="body" size="small" />
+            </span>
+          </label>
+        </div>
+      </section>
+      }
+
+      <!-- Sonstiges -->
+      <section>
+        <h3>Sonstiges <span class="avk-claim-muted">{{ isClimbing() ? 'nur mit Originalbelegen' : 'nur mit Beleg – z. B. Lift (Saisonkarte 80 % Tageskarte), Parken, Maut, Vignette 50 %' }}</span></h3>
+        <div class="avk-claim-days">
+          @for (expense of c.expenses; track $index; let i = $index) {
+            <div class="avk-claim-day">
+              <input pInputText pSize="small" maxlength="80" class="avk-claim-grow" [ngModel]="expense.label"
+                     (ngModelChange)="setExpense(i, { label: $event })" placeholder="Beschreibung" aria-label="Beschreibung" />
+              <p-inputnumber [ngModel]="expense.amount" (ngModelChange)="setExpense(i, { amount: $event })" mode="currency"
+                             currency="EUR" locale="de-DE" [min]="0" size="small" ariaLabel="Betrag" />
+              <p-button icon="pi pi-times" [text]="true" size="small" severity="secondary" (onClick)="removeExpense(i)" ariaLabel="Beleg entfernen" />
+            </div>
+          }
+        </div>
+        <p-button label="Beleg" icon="pi pi-plus" [text]="true" size="small" (onClick)="addExpense()" />
+      </section>
+
+      <!-- Belege: kommen hinter die Abrechnung ins PDF, zusammen höchstens 300 kB -->
+      <section class="avk-claim-receipts">
+        <h3>Belege <span class="avk-claim-muted">Foto (JPG, PNG) oder PDF – {{ isClimbing() ? 'für Sonstiges' : 'für Übernachtung über der Pauschale, Bahn/ÖPNV und Sonstiges' }}</span></h3>
+        @if (receipts().length) {
+          <ul class="avk-claim-receipt-list">
+            @for (r of receipts(); track r.id; let i = $index) {
+              <li>
+                <img [src]="r.thumb" alt="" class="avk-claim-thumb" />
+                <span class="avk-claim-muted">Beleg {{ i + 1 }}</span>
+                <input pInputText pSize="small" maxlength="80" class="avk-claim-grow" [ngModel]="r.label"
+                       (change)="renameReceipt(r, $any($event.target).value)" placeholder="Beschreibung, z. B. Hütte"
+                       aria-label="Beschreibung des Belegs" />
+                <span class="avk-claim-muted">{{ r.pages > 1 ? r.pages + ' Seiten, ' : '' }}{{ kb(r.size) }}</span>
+                <p-button icon="pi pi-times" [text]="true" size="small" severity="secondary" (onClick)="removeReceipt(r)"
+                          ariaLabel="Beleg entfernen" />
+              </li>
+            }
+          </ul>
+        }
+        <div class="avk-claim-receipt-add">
+          <input #receiptInput type="file" accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf" multiple hidden
+                 (change)="addReceipts(receiptInput.files, receiptInput)" />
+          <p-button label="Beleg hochladen" icon="pi pi-upload" [text]="true" size="small" [loading]="uploading() > 0"
+                    (onClick)="receiptInput.click()" />
+          @if (receipts().length) {
+            <div class="avk-claim-space" [attr.data-state]="receiptSpace().state"
+                 [title]="'Abrechnung und Belege zusammen, das PDF darf höchstens ' + receiptSpace().limitKb + ' kB haben'">
+              <div class="avk-claim-space-bar"><span [style.width.%]="receiptSpace().percent"></span></div>
+              <small>
+                ≈ {{ receiptSpace().kb }} von {{ receiptSpace().limitKb }} kB
+                @if (receiptSpace().state === 'shrink') {
+                  – die Belege werden dafür verkleinert
+                } @else if (receiptSpace().state === 'full') {
+                  – passt voraussichtlich nicht, bitte weniger oder kleinere Belege
+                }
+              </small>
+            </div>
+          }
+        </div>
+        @if (receiptError()) {
+          <small class="avk-claim-error">{{ receiptError() }}</small>
+        }
+        @if (receiptsMissing()) {
+          <p class="avk-claim-warn-text">
+            ⚠ Für die Positionen mit Beleg bitte die Belege hochladen – ohne sie geht das Einreichen nicht.
+          </p>
+        }
+      </section>
+
+      <!-- Abschluss -->
+      <section class="avk-claim-bottom">
+        <div class="avk-claim-grid avk-claim-left">
+          @if (!isClimbing()) {
+            <label class="avk-claim-field">
+              <span>Teilnehmer*innen</span>
+              <p-inputnumber [ngModel]="c.participants" (ngModelChange)="patch({ participants: $event })" [min]="0" [max]="999" size="small" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Land</span>
+              <input pInputText pSize="small" maxlength="60" [ngModel]="c.country" (ngModelChange)="patch({ country: $event })" />
+            </label>
+          }
+          <label class="avk-claim-field">
+            <span>Datum</span>
+            <input pInputText pSize="small" type="date" [ngModel]="c.invoiceDate" (ngModelChange)="patch({ invoiceDate: $event || null })" />
+          </label>
+          <label class="avk-claim-field avk-claim-span3">
+            <span>Bemerkung</span>
+            <input pInputText pSize="small" maxlength="1000" [ngModel]="c.note" (ngModelChange)="patch({ note: $event })"
+                   [placeholder]="isClimbing() ? '' : 'z. B. Tour wetterbedingt verkürzt'" />
+          </label>
+        </div>
+        @if (result(); as r) {
+          <div class="avk-claim-total">
+            <div>Aufwandsentschädigung <span>{{ euro(r.subtotals.compensation) }}</span></div>
+            @if (!isClimbing()) {
+              <div>Fahrtkosten <span>{{ euro(r.subtotals.travel) }}</span></div>
+            }
+            <div>Sonstiges <span>{{ euro(r.subtotals.expenses) }}</span></div>
+            <div class="avk-claim-sum">Ergebnis <span>{{ euro(r.total) }}</span></div>
+          </div>
+        }
+      </section>
+
+      <!-- Einreichen: bestätigt mit einem Code an die hinterlegte Adresse -->
+      @if (canSubmit()) {
+        <section class="avk-claim-submit">
+          <h3>{{ isCorrection() ? 'Korrektur einreichen' : 'Einreichen' }}</h3>
+          @if (submitStep() === 'done') {
+            <p-message severity="success">
+              Eingereicht als Fassung {{ submitted()?.version }}. Die Geschäftsstelle und du bekommt das PDF per Mail.
+              @if (submitted()?.mailed === false) {
+                Die Mail ging gerade nicht hinaus – die Geschäftsstelle sieht deine Abrechnung trotzdem im WebTool.
+              }
+            </p-message>
+          } @else if (codeSent() && (submitStep() === 'code' || submitStep() === 'confirming')) {
+            <p class="avk-claim-muted">
+              Der Code ist an <strong>{{ codeSent()?.email }}</strong> unterwegs und gilt {{ codeSent()?.minutes }} Minuten.
+            </p>
+            <div class="avk-claim-code">
+              <input pInputText pSize="small" inputmode="numeric" autocomplete="one-time-code" maxlength="7"
+                     placeholder="6-stelliger Code" aria-label="Code aus der E-Mail"
+                     [ngModel]="code()" (ngModelChange)="code.set($event)" (keydown.enter)="confirmCode()" />
+              <p-button [label]="isCorrection() ? 'Korrektur verbindlich einreichen' : 'Verbindlich einreichen'" icon="pi pi-send" [loading]="submitStep() === 'confirming'"
+                        [disabled]="!codeReady()" (onClick)="confirmCode()" />
+              <p-button label="Neuen Code" [text]="true" size="small" (onClick)="requestCode()" />
+            </div>
+          } @else {
+            <p class="avk-claim-muted">
+              Wir schicken dir einen Code an deine in der
+              Mitgliederverwaltung hinterlegte E-Mail-Adresse. Mit dem Code reichst du verbindlich ein; die
+              Abrechnung geht als PDF an die Geschäftsstelle und an dich. Für eine Korrektur reichst du einfach
+              noch einmal ein, die neue Fassung ersetzt dann die alte.
+            </p>
+            <div class="avk-claim-assure">
+              <p-checkbox inputId="avk-claim-assured" [binary]="true" [ngModel]="assured()" (ngModelChange)="assured.set($event)" />
+              <label for="avk-claim-assured">
+                Ich versichere, dass meine Angaben stimmen, und bitte um Überweisung. Die Erklärung zum
+                Steuerfreibetrag (3.300 €) auf dem PDF gilt für mich.
+              </label>
+            </div>
+            <p-button [label]="isCorrection() ? 'Code für die Korrektur anfordern' : 'Code anfordern'" icon="pi pi-envelope" [loading]="submitStep() === 'requesting'"
+                      [disabled]="!assured() || !ibanOk() || blankIncomplete() || receiptsMissing() || uploading() > 0"
+                      (onClick)="requestCode()" />
+            @if (blankIncomplete()) {
+              <small class="avk-claim-muted">{{ isClimbing() ? 'Zum Einreichen oben das Datum und mindestens einen Kurs angeben.' : 'Zum Einreichen oben Veranstaltung und Beginn angeben.' }}</small>
+            }
+            @if (receiptsMissing()) {
+              <small class="avk-claim-muted">Zum Einreichen oben bei „Belege“ die Belege hochladen.</small>
+            }
+          }
+          @if (submitError()) {
+            <small class="avk-claim-error">{{ submitError() }}</small>
+          }
+        </section>
+      }
+
+      @if (submissions().length) {
+        <section>
+          <h3>Bereits eingereicht</h3>
+          <ul class="avk-claim-history">
+            @for (s of submissions(); track s.id) {
+              <li [class.avk-claim-superseded]="s.status === 'superseded'">
+                <span>{{ s.blank ? s.title : s.trainerName }}</span>
+                <span>Fassung {{ s.version }}</span>
+                <span>{{ s.confirmed | date: 'dd.MM.yyyy HH:mm' }}</span>
+                <span class="avk-claim-amount">{{ euro(s.total) }}</span>
+                <span class="avk-claim-muted">{{ statusText(s) }}</span>
+                <p-button icon="pi pi-file-pdf" [text]="true" size="small" severity="secondary"
+                          (onClick)="downloadSubmission(s)" ariaLabel="PDF dieser Fassung" />
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      <div class="avk-claim-actions">
+        <small class="avk-claim-muted">{{ isClimbing() ? 'Preise nach ' + (d.prices?.name ?? 'der Preisliste der Kletterschule') : 'Sätze nach ' + d.rates.leitfaden }}.</small>
+        <span class="avk-claim-spacer"></span>
+        <p-button label="Schließen" severity="secondary" (onClick)="visible.set(false)" />
+        <!-- Trainer reichen ein und bekommen das PDF per Mail; nur die Geschäftsstelle erstellt es direkt, für andere. -->
+        @if (isOfficeUser()) {
+          <p-button label="PDF erstellen" icon="pi pi-file-pdf" [loading]="downloading()" [disabled]="!ibanOk()" (onClick)="download()"
+                    [pTooltip]="ibanInvalid() ? 'Bitte zuerst die IBAN korrigieren' : ibanMissing() ? 'Bitte zuerst die IBAN angeben' : ''" />
+        }
+      </div>
+    </div>
+  }
+</p-dialog>

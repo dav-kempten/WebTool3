@@ -6,7 +6,7 @@ import io
 from django.db import models
 from django.contrib.postgres.fields import ArrayField
 
-from server.models import Reference, Event
+from server.models import Reference, Event, Season
 from .time_base import TimeMixin
 
 
@@ -89,7 +89,10 @@ class Booklet(TimeMixin, models.Model):
 
     @classmethod
     def to_upper(cls, text):
-        return re.sub(r"([^A-Z\s])", r"{\1}", text.upper())
+        # soul letterspaces everything but braced groups. A braced hyphen,
+        # though, makes it drop the next letter ("SKI{-}HOCHTOUR" came out as
+        # "SKI-HOCHTOU"), so hyphens stay bare; soul handles those itself.
+        return re.sub(r"([^A-Z\s-])", r"{\1}", text.upper())
 
     @classmethod
     def texify(cls, text):
@@ -177,22 +180,20 @@ class Booklet(TimeMixin, models.Model):
                 lines = []
 
                 if instruction:
+                    # Wie auf der Homepage (Instruction.details()): Treffpunkt,
+                    # Kursort und Übernachtung in eigenen, beschrifteten Zeilen.
                     if event.distal:
-                        lines.append(f'\\textbf{{Abfahrt:}} {cls.texify(event.departure())}')
+                        lines.append(f'\\textbf{{Abfahrt:}} {cls.texify(event.departure(with_places=False))}')
                     else:
-                        lines.append(f'\\textbf{{Termin:}} {cls.texify(event.appointment())}')
-                    if event.source:
-                        lines.append(f'\\textbf{{Ausgangspunkt:}} {cls.texify(event.source)}')
-                    if event.location and event.distal:
-                        lines.append(
-                            f'\\textbf{{{"Übernachtung" if event.end_date else "Ausgangspunkt"}}}: {cls.texify(event.location)}'
-                        )
+                        lines.append(f'\\textbf{{Termin:}} {cls.texify(event.appointment(with_places=False))}')
+                    for label, value in event.places():
+                        lines.append(f'\\textbf{{{label}:}} {cls.texify(value)}')
 
                 if tour:
                     preliminary = event.tour._preliminary()
                     if preliminary[0]:
                         lines.append(f'\\textbf{{{cls.texify(preliminary[0])}:}} {cls.texify(preliminary[1])}')
-                    lines.append(f'\\textbf{{Abfahrt:}} {cls.texify(event.departure())}')
+                    lines.append(f'\\textbf{{Abfahrt:}} {cls.texify(event.departure(labelled=True))}')
                     if event.source:
                         lines.append(f'\\textbf{{Ausgangspunkt:}} {cls.texify(event.source)}')
                     if event.location:
@@ -205,7 +206,7 @@ class Booklet(TimeMixin, models.Model):
 
                 if instruction and instruction.meeting_list.exists():
                     s.write(f'\\par\n\\textbf{{Weitere Termine:}}{cls.RELAX}\n')
-                    s.write(f'{cls.RELAX}\n'.join([cls.texify(e.appointment()) for e in instruction.meeting_list.all()]))
+                    s.write(f'{cls.RELAX}\n'.join([cls.texify(e.homepage_appointment()) for e in instruction.meeting_list.all()]))
                     s.write('\\par')
 
                 if instruction and not instruction.is_special and event.description:
@@ -242,7 +243,7 @@ class Booklet(TimeMixin, models.Model):
                     lines.append(f'\\textbf{{Vorauszahlung:}} \\EUR{{{int(advances)}}}{cls.texify(reason)}')
 
                 if admission:
-                    lines.append(f'\\textbf{{Teilnehmergebühr:}} \\EUR{{{int(admission)}}}')
+                    lines.append(f'\\textbf{{Teilnahmegebühr:}} \\EUR{{{int(admission)}}}')
 
                 if extra_charges:
                     reason = f' für {extra_charges_info}' if extra_charges_info else ''
@@ -274,9 +275,12 @@ class Booklet(TimeMixin, models.Model):
     def render_source(self):
         with io.StringIO() as s:
             events = set()
+            # The window the homepage lists from (activities), not just the
+            # current season: in November it already shows next year's events.
+            seasons = Season.visible('client')
             for value in set(self.references):
                 try:
-                    reference = Reference.get_reference(value)
+                    reference = Reference.get_reference(value, seasons=seasons)
                 except Reference.DoesNotExist:
                     continue
                 if reference.deprecated:

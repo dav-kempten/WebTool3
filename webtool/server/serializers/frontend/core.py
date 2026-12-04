@@ -11,6 +11,27 @@ from server.models.defaults import season_year
 REKEYABLE_STATES = ('In Arbeit', 'Fertig')
 
 
+class InternalFieldsMixin:
+    """
+    Leaves out what only the Webtool may show for a request without a login.
+
+    The frontend API answers GET requests without a login (IsOwnerOrReadOnly),
+    so the "Nachricht an die Geschäftsstelle" was readable by anyone who knew
+    a tour's id. Logged-in users of the Webtool still get it; so does every
+    write, since those need a login anyway.
+    """
+    INTERNAL_FIELDS = ('message',)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not (user and user.is_authenticated):
+            for name in self.INTERNAL_FIELDS:
+                data.pop(name, None)
+        return data
+
+
 class MoneyField(serializers.DecimalField):
 
     def __init__(self, source=None, default=None, read_only=False):
@@ -44,6 +65,7 @@ def update_event(instance, validated_data, context):
         instance.location = validated_data.get('location', instance.location)
         instance.reservation_service = validated_data.get('reservation_service', instance.reservation_service)
         instance.lea = validated_data.get('lea', instance.lea)
+        instance.overnight = validated_data.get('overnight', instance.overnight)
         instance.source = validated_data.get('source', instance.source)
         instance.link = validated_data.get('link', instance.link)
         instance.map = validated_data.get('map', instance.map)
@@ -175,6 +197,7 @@ class EventSerializer(serializers.ModelSerializer):
     location = serializers.CharField(max_length=75, default='', allow_blank=True)
     reservationService = serializers.BooleanField(source='reservation_service', default=False)
     lea = serializers.BooleanField(default=False)
+    overnight = serializers.BooleanField(default=False)
     source = serializers.CharField(max_length=75, default='', allow_blank=True)
     link = serializers.CharField(max_length=200, default='', allow_blank=True)
     map = serializers.CharField(max_length=100, default='', allow_blank=True)
@@ -190,7 +213,7 @@ class EventSerializer(serializers.ModelSerializer):
             'title', 'name', 'description',
             'startDate', 'startTime', 'approximateId',
             'endDate', 'endTime',
-            'rendezvous', 'location', 'reservationService', 'lea', 'source',
+            'rendezvous', 'location', 'reservationService', 'lea', 'overnight', 'source',
             'link', 'map',
             'distal', 'distance', 'publicTransport', 'shuttleService'
         )

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import io
 from django.db import models
+from django.template.defaultfilters import date
 
 from .event import Event
 from .guide import Guide
@@ -8,7 +9,7 @@ from .mixins import (
     SectionMixin, DescriptionMixin, GuidedEventMixin,
     RequirementMixin, EquipmentMixin, StateMixin, ChapterMixin, SeasonsMixin)
 from .time_base import TimeMixin
-from . import fields
+from . import fields, homepage
 
 
 class CollectiveManager(models.Manager):
@@ -39,10 +40,26 @@ class Collective(SeasonsMixin, SectionMixin, TimeMixin, DescriptionMixin, models
         help_text="Ansprechpartner für die Gruppe",
     )
 
+    youth = models.BooleanField(
+        'Jugend',
+        db_index=True,
+        default=False,
+        help_text="Gruppe der Jugend: ihre Termine sind immer als Jugend markiert "
+                  "und erscheinen im WebTool im Abschnitt „Jugend“",
+    )
+
     order = fields.OrderField()
 
     def natural_key(self):
         return self.category.code,
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        # Wird eine Gruppe zur Jugendgruppe, ziehen ihre Termine nach. Das
+        # Abwählen lässt die Markierung der Termine stehen -- sie lässt sich
+        # dann am einzelnen Termin zurücknehmen.
+        if self.youth:
+            self.session_list.filter(youth=False).update(youth=True)
 
     natural_key.dependencies = ['server.season', 'server.category']
 
@@ -97,6 +114,29 @@ class Session(TimeMixin, GuidedEventMixin, RequirementMixin, EquipmentMixin, Sta
         default=False,
     )
 
+    # "Gruppe on Tour": der Termin öffnet sich ab `open_from` auch für
+    # Teilnehmende außerhalb der Gruppe. Die Homepage nennt das nur, wenn
+    # beides gesetzt ist, siehe `open_notice`.
+    group_on_tour = models.BooleanField(
+        'Gruppe on Tour',
+        default=False,
+        help_text="Der Termin steht auch Teilnehmenden außerhalb der Gruppe offen",
+    )
+
+    open_from = models.DateField(
+        'Offen ab',
+        blank=True, null=True,
+        help_text="Ab wann sich auch andere Teilnehmende anschließen können (nur mit „Gruppe on Tour“)",
+    )
+
+    youth = models.BooleanField(
+        'Jugend',
+        db_index=True,
+        default=False,
+        help_text="Termin mit Jugendbezug, erscheint im Abschnitt „Jugend“. "
+                  "Bei Terminen einer Jugendgruppe immer gesetzt",
+    )
+
     session = models.OneToOneField(
         Event,
         primary_key=True,
@@ -126,6 +166,12 @@ class Session(TimeMixin, GuidedEventMixin, RequirementMixin, EquipmentMixin, Sta
     def season(self):
         return self.session.season
 
+    def save(self, *args, **kwargs):
+        # Termine einer Jugendgruppe sind immer Jugendtermine.
+        if self.collective_id and self.collective.youth:
+            self.youth = True
+        super().save(*args, **kwargs)
+
     def natural_key(self):
         return self.season.name, str(self.session.reference)
 
@@ -149,8 +195,8 @@ class Session(TimeMixin, GuidedEventMixin, RequirementMixin, EquipmentMixin, Sta
     def details(self):
         output = io.StringIO()
 
-        output.write('<h3>{}</h3>'.format(self.session.name))
-        output.write('<p>{}</p>'.format(self.session.description))
+        output.write('<h3>{}</h3>'.format(homepage.text(self.session.name)))
+        output.write('<p>{}</p>'.format(homepage.rich(self.session.description)))
 
         #output.write('<p><strong>Termin:</strong>')
         #output.write(self.session.appointment())
@@ -158,9 +204,25 @@ class Session(TimeMixin, GuidedEventMixin, RequirementMixin, EquipmentMixin, Sta
 
         guides = self.guides()
         if guides:
-            output.write('<p><strong>Organisation:</strong> {}</p>'.format(self.guides()))
+            output.write('<p><strong>Organisation:</strong> {}</p>'.format(homepage.text(guides)))
+
+        notice = self.open_notice()
+        if notice:
+            output.write('<p><strong>Gruppe on Tour:</strong> {}</p>'.format(homepage.text(notice)))
 
         return output.getvalue()
+
+    def open_notice(self):
+        """Der Hinweis "Gruppe on Tour" für die Homepage -- leer, solange Haken oder Datum
+        fehlen oder der Schalter "Gruppe on Tour" (server/features.py) aus ist."""
+        from server import features
+
+        if not (self.group_on_tour and self.open_from):
+            return ''
+        if not features.is_enabled(features.GROUP_ON_TOUR):
+            return ''
+        return 'Ab dem {} steht dieser Termin auch Teilnehmenden außerhalb der Gruppe offen.'.format(
+            date(self.open_from, 'j. F Y'))
 
     class Meta:
         get_latest_by = "updated"

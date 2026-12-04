@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http
 import { Observable, catchError, map, of } from 'rxjs';
 import { Session, SessionSummary, RawSession } from '../../models/session';
 import { Event } from '../../models/event';
+import { ActivityPreview } from '../../models/preview';
 import { SaveResult, toSaveError } from '../../shared/util/save-error';
 
 const JSON_HEADERS = new HttpHeaders({
@@ -37,6 +38,13 @@ export class SessionService {
       .pipe(catchError(() => of(null)));
   }
 
+  /** The group date as the homepage receives it, also before it is published. */
+  getPreview(id: number): Observable<ActivityPreview | null> {
+    return this.http
+      .get<ActivityPreview>(`/api/frontend/sessions/${id}/preview/`, { headers: READ_HEADERS })
+      .pipe(catchError(() => of(null)));
+  }
+
   createSession(payload: CreateSessionPayload): Observable<Session> {
     const body = {
       collectiveId: payload.collectiveId,
@@ -55,6 +63,14 @@ export class SessionService {
 
   upsertSession(id: number, body: unknown): Observable<SaveResult<RawSession>> {
     return this.http.put<RawSession>(`/api/frontend/sessions/${id}/`, body).pipe(
+      map((data) => ({ data, errors: [] }) as SaveResult<RawSession>),
+      catchError((error: HttpErrorResponse) => of(toSaveError<RawSession>(error))),
+    );
+  }
+
+  /** Fertig → In Arbeit; only the state changes (see views/frontend/locks.py). */
+  reopenSession(id: number): Observable<SaveResult<RawSession>> {
+    return this.http.post<RawSession>(`/api/frontend/sessions/${id}/reopen/`, {}).pipe(
       map((data) => ({ data, errors: [] }) as SaveResult<RawSession>),
       catchError((error: HttpErrorResponse) => of(toSaveError<RawSession>(error))),
     );

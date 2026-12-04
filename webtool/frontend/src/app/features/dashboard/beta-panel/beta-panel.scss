@@ -1,0 +1,69 @@
+:host {
+  display: block;
+}
+
+// Kopf wie bei der Supportbox: Überschrift und Einzeiler auf einer Grundlinie.
+.avk-beta-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+
+  h2 {
+    margin: 0;
+    font-size: 1.4rem;
+  }
+}
+
+.avk-beta-sub {
+  font-size: 1rem;
+  opacity: 0.75;
+}
+
+.avk-beta-list {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.6rem 0;
+  }
+
+  li + li {
+    border-top: 1px solid var(--p-content-border-color, #e5e7eb);
+  }
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    cursor: pointer;
+  }
+}
+
+.avk-beta-name {
+  font-weight: 600;
+}
+
+.avk-beta-desc {
+  font-size: 0.95rem;
+  opacity: 0.75;
+}
+
+.avk-beta-empty {
+  margin: 1rem 0 0;
+  opacity: 0.7;
+}
+
+.avk-beta-error {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.75rem 0 0;
+  font-size: 0.95rem;
+  color: #d03b3b;
+}

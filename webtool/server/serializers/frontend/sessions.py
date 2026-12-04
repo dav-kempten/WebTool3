@@ -5,7 +5,7 @@ from rest_framework.reverse import reverse
 from server.models import (
     Guide, Session, Collective, Category, Equipment, State, Event, get_default_state
 )
-from server.serializers.frontend.core import EventSerializer, create_event, update_event, move_to_year_season
+from server.serializers.frontend.core import EventSerializer, InternalFieldsMixin, create_event, update_event, move_to_year_season
 
 
 class SessionListSerializer(serializers.ModelSerializer):
@@ -18,6 +18,7 @@ class SessionListSerializer(serializers.ModelSerializer):
     speaker = serializers.CharField(default=None, read_only=True)
     collectiveId = serializers.PrimaryKeyRelatedField(source='collective_id', read_only=True)
     ladiesOnly = serializers.BooleanField(source='ladies_only', read_only=True)
+    youth = serializers.BooleanField(read_only=True)
     stateId = serializers.PrimaryKeyRelatedField(source='state_id', read_only=True)
     url = serializers.SerializerMethodField()
 
@@ -32,6 +33,7 @@ class SessionListSerializer(serializers.ModelSerializer):
             'speaker',
             'collectiveId',
             'ladiesOnly',
+            'youth',
             'stateId',
             'url'
         )
@@ -43,7 +45,7 @@ class SessionListSerializer(serializers.ModelSerializer):
     def get_title(self, obj):
         return obj.session.title
 
-class SessionSerializer(serializers.ModelSerializer):
+class SessionSerializer(InternalFieldsMixin, serializers.ModelSerializer):
 
     id = serializers.PrimaryKeyRelatedField(source='pk', queryset=Session.objects.all(), default=None, allow_null=True)
     reference = serializers.CharField(source='session.reference.__str__', read_only=True)
@@ -60,6 +62,11 @@ class SessionSerializer(serializers.ModelSerializer):
     collectiveId = serializers.PrimaryKeyRelatedField(source='collective', queryset=Collective.objects.all())
     session = EventSerializer(default={})
     ladiesOnly = serializers.BooleanField(source='ladies_only', default=False)
+    # Bei Terminen einer Jugendgruppe setzt Session.save die Markierung ohnehin.
+    # Ohne Default: fehlt das Feld (älteres Frontend), bleibt der Wert stehen.
+    youth = serializers.BooleanField(required=False)
+    groupOnTour = serializers.BooleanField(source='group_on_tour', required=False)
+    openFrom = serializers.DateField(source='open_from', required=False, allow_null=True)
     categoryIds = serializers.PrimaryKeyRelatedField(
         source='categories', many=True, default=[], queryset=Category.objects.all()
     )
@@ -86,6 +93,7 @@ class SessionSerializer(serializers.ModelSerializer):
             'collectiveId',
             'session',
             'ladiesOnly',
+            'youth', 'groupOnTour', 'openFrom',
             'categoryIds', 'miscCategory',
             'equipmentIds', 'miscEquipment',
             'message', 'comment',
@@ -118,7 +126,9 @@ class SessionSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         instance = validated_data.pop('pk')
         if instance:
-            return self.update(instance, validated_data)
+            # Kein Upsert: ein POST mit der Id eines bestehenden Termins lief
+            # sonst an der Objektprüfung der View (Eigentümer, Status) vorbei.
+            raise serializers.ValidationError({'id': 'Bestehende Termine werden per PUT geändert.'})
         else:
             speaker_data = validated_data.pop('speaker')
             session_data = validated_data.pop('session')
@@ -158,6 +168,9 @@ class SessionSerializer(serializers.ModelSerializer):
             session = Event.objects.get(pk=session_data.get('pk'))
             update_event(session, session_data, self.context)
         instance.ladies_only = validated_data.get('ladies_only', instance.ladies_only)
+        instance.youth = validated_data.get('youth', instance.youth)
+        instance.group_on_tour = validated_data.get('group_on_tour', instance.group_on_tour)
+        instance.open_from = validated_data.get('open_from', instance.open_from)
         categories = validated_data.get('categories')
         if categories is not None:
             instance.categories.set(categories)
