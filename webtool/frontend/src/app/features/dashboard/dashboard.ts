@@ -187,6 +187,18 @@ export class Dashboard {
         this.requirements.ensureOverview();
       }
     });
+
+    // Der Schalter "Jugend" entscheidet im Backend, ob der Bedarf "Jugend on
+    // Tour" mitkommt: wird er umgelegt, gleich neu zählen statt bis zum
+    // nächsten Aktualisieren zu warten.
+    let youth: boolean | null = null;
+    effect(() => {
+      const now = this.features.isEnabled(FeatureKey.youth);
+      if (youth !== null && youth !== now && this.isLoggedIn()) {
+        this.requirements.load();
+      }
+      youth = now;
+    });
   }
 
   readonly tiles: DashboardTile[] = [

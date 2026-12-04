@@ -64,19 +64,23 @@
             <p-checkbox formControlName="ladiesOnly" [binary]="true" inputId="ladiesOnlyCheckbox" />
             <label for="ladiesOnlyCheckbox">Von Frauen für Frauen</label>
           </div>
-          <div
-            class="avk-checkbox-item"
-            [pTooltip]="youthGroup() ? 'Termine einer Jugendgruppe sind immer Jugendtermine' : 'Termin erscheint im Abschnitt Jugend'"
-          >
-            <p-checkbox formControlName="youth" [binary]="true" inputId="youthCheckbox" [readonly]="youthGroup()" />
-            <label for="youthCheckbox">Jugend</label>
-          </div>
-          <div class="avk-checkbox-item" pTooltip="Der Termin öffnet sich ab einem Datum auch für Teilnehmende außerhalb der Gruppe">
-            <p-checkbox formControlName="groupOnTour" [binary]="true" inputId="groupOnTourCheckbox" />
-            <label for="groupOnTourCheckbox">Gruppe on Tour</label>
-          </div>
+          @if (youthEnabled()) {
+            <div
+              class="avk-checkbox-item"
+              [pTooltip]="youthGroup() ? 'Termine einer Jugendgruppe sind immer Jugendtermine' : 'Termin erscheint im Abschnitt Jugend'"
+            >
+              <p-checkbox formControlName="youth" [binary]="true" inputId="youthCheckbox" [readonly]="youthGroup()" />
+              <label for="youthCheckbox">Jugend</label>
+            </div>
+          }
+          @if (groupOnTourEnabled()) {
+            <div class="avk-checkbox-item" pTooltip="Der Termin öffnet sich ab einem Datum auch für Teilnehmende außerhalb der Gruppe">
+              <p-checkbox formControlName="groupOnTour" [binary]="true" inputId="groupOnTourCheckbox" />
+              <label for="groupOnTourCheckbox">Gruppe on Tour</label>
+            </div>
+          }
         </div>
-        @if (groupOnTour()) {
+        @if (groupOnTourEnabled() && groupOnTour()) {
           <div class="avk-grid-3" style="margin-top: 1rem">
             <div class="avk-field">
               <label for="openFromInput">Offen ab</label>

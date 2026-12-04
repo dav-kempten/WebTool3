@@ -20,6 +20,8 @@ export interface Feature {
 /** The keys the frontend asks about; the list itself comes from server/features.py. */
 export const enum FeatureKey {
   claim = 'claim',
+  youth = 'youth',
+  groupOnTour = 'group-on-tour',
 }
 
 /**

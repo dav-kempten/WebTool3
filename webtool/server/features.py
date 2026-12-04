@@ -13,12 +13,25 @@ from collections import namedtuple
 FeatureInfo = namedtuple('FeatureInfo', 'key name description')
 
 CLAIM = 'claim'
+YOUTH = 'youth'
+GROUP_ON_TOUR = 'group-on-tour'
 
 FEATURES = (
     FeatureInfo(
         CLAIM,
         'Abrechnung',
         'Trainer erstellen in Tour und Kurs ihre Abrechnung und reichen sie per E-Mail-Code ein.',
+    ),
+    FeatureInfo(
+        YOUTH,
+        'Jugend',
+        'Reiter „Jugend“ mit Jugend on Tour, Jugendgruppen und Events mit Jugendbezug, das Häkchen '
+        '„Jugend“ am Gruppentermin und der Bedarf „Jugend on Tour“ im Dashboard.',
+    ),
+    FeatureInfo(
+        GROUP_ON_TOUR,
+        'Gruppe on Tour',
+        'Gruppentermine öffnen sich ab einem Datum auch für andere; die Homepage zeigt dazu einen Hinweis.',
     ),
 )
 

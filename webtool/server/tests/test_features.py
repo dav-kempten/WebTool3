@@ -38,7 +38,7 @@ def test_everyone_logged_in_reads_the_switches():
     client, _ = client_for()
     response = client.get(URL)
     assert response.status_code == 200
-    assert [f['key'] for f in response.json()] == ['claim']
+    assert [f['key'] for f in response.json()] == ['claim', 'youth', 'group-on-tour']
 
 
 def test_anonymous_reads_nothing():

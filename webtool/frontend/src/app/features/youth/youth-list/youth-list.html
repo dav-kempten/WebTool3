@@ -1,78 +1,82 @@
 <section class="avk-page">
-  <avk-requirement-panel scope="youth" class="avk-youth-requirements" />
+  @if (!enabled()) {
+    <p class="avk-empty">Der Bereich Jugend ist noch nicht freigeschaltet.</p>
+  } @else {
+    <avk-requirement-panel scope="youth" class="avk-youth-requirements" />
 
-  <div class="avk-list-toolbar">
-    <p-selectButton
-      [options]="partOptions"
-      [ngModel]="part()"
-      (onChange)="setPart($event.value)"
-      optionLabel="label"
-      optionValue="value"
-      [allowEmpty]="false"
-    />
-  </div>
+    <div class="avk-list-toolbar">
+      <p-selectButton
+        [options]="partOptions"
+        [ngModel]="part()"
+        (onChange)="setPart($event.value)"
+        optionLabel="label"
+        optionValue="value"
+        [allowEmpty]="false"
+      />
+    </div>
 
-  <p-table
-    #dt
-    [value]="rows()"
-    [paginator]="true"
-    [rows]="20"
-    [rowsPerPageOptions]="[20, 50, 100]"
-    [globalFilterFields]="['reference', 'title', 'leader', 'kindLabel']"
-    dataKey="reference"
-    styleClass="p-datatable-sm p-datatable-striped"
-  >
-    <ng-template #caption>
-      <div class="avk-table-caption">
-        <p-iconfield iconPosition="left">
-          <p-inputicon styleClass="pi pi-search" />
-          <input
-            pInputText
-            type="text"
-            maxlength="50"
-            placeholder="Terminfilter"
-            (input)="dt.filterGlobal($any($event.target).value, 'contains')"
+    <p-table
+      #dt
+      [value]="rows()"
+      [paginator]="true"
+      [rows]="20"
+      [rowsPerPageOptions]="[20, 50, 100]"
+      [globalFilterFields]="['reference', 'title', 'leader', 'kindLabel']"
+      dataKey="reference"
+      styleClass="p-datatable-sm p-datatable-striped"
+    >
+      <ng-template #caption>
+        <div class="avk-table-caption">
+          <p-iconfield iconPosition="left">
+            <p-inputicon styleClass="pi pi-search" />
+            <input
+              pInputText
+              type="text"
+              maxlength="50"
+              placeholder="Terminfilter"
+              (input)="dt.filterGlobal($any($event.target).value, 'contains')"
+            />
+          </p-iconfield>
+          <p-select
+            [options]="stateGroupOptions"
+            [ngModel]="stateGroup()"
+            (onChange)="stateGroup.set($event.value)"
+            optionLabel="label"
+            optionValue="value"
           />
-        </p-iconfield>
-        <p-select
-          [options]="stateGroupOptions"
-          [ngModel]="stateGroup()"
-          (onChange)="stateGroup.set($event.value)"
-          optionLabel="label"
-          optionValue="value"
-        />
-      </div>
-    </ng-template>
+        </div>
+      </ng-template>
 
-    <ng-template #header>
-      <tr>
-        <th>Buchungscode</th>
-        <th>Datum</th>
-        <th>Bezeichnung</th>
-        <th>Art</th>
-        <th>Leitung</th>
-        <th>Status</th>
-      </tr>
-    </ng-template>
+      <ng-template #header>
+        <tr>
+          <th>Buchungscode</th>
+          <th>Datum</th>
+          <th>Bezeichnung</th>
+          <th>Art</th>
+          <th>Leitung</th>
+          <th>Status</th>
+        </tr>
+      </ng-template>
 
-    <ng-template #body let-row>
-      <tr [class.avk-row-foreign]="!row.link">
-        <td (click)="select(row)" class="avk-link-cell">{{ row.reference }}</td>
-        <td (click)="select(row)" class="avk-link-cell">
-          {{ row.startDate | date: 'dd.MM.yyyy' }}
-          @if (row.endDate) {
-            – {{ row.endDate | date: 'dd.MM.yyyy' }}
-          }
-        </td>
-        <td (click)="select(row)" class="avk-link-cell">{{ row.title }}</td>
-        <td>{{ row.kindLabel }}</td>
-        <td>{{ row.leader }}</td>
-        <td>{{ row.stateName }}</td>
-      </tr>
-    </ng-template>
+      <ng-template #body let-row>
+        <tr [class.avk-row-foreign]="!row.link">
+          <td (click)="select(row)" class="avk-link-cell">{{ row.reference }}</td>
+          <td (click)="select(row)" class="avk-link-cell">
+            {{ row.startDate | date: 'dd.MM.yyyy' }}
+            @if (row.endDate) {
+              – {{ row.endDate | date: 'dd.MM.yyyy' }}
+            }
+          </td>
+          <td (click)="select(row)" class="avk-link-cell">{{ row.title }}</td>
+          <td>{{ row.kindLabel }}</td>
+          <td>{{ row.leader }}</td>
+          <td>{{ row.stateName }}</td>
+        </tr>
+      </ng-template>
 
-    <ng-template #emptymessage>
-      <tr><td colspan="6" class="avk-empty">Keine Jugendtermine gefunden.</td></tr>
-    </ng-template>
-  </p-table>
+      <ng-template #emptymessage>
+        <tr><td colspan="6" class="avk-empty">Keine Jugendtermine gefunden.</td></tr>
+      </ng-template>
+    </p-table>
+  }
 </section>

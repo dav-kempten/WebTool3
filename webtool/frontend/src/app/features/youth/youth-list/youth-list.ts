@@ -17,6 +17,7 @@ import { ValuesStore } from '../../../core/stores/values.store';
 import { NamesStore } from '../../../core/stores/names.store';
 import { YouthRequirementsStore } from '../../../core/stores/requirements.store';
 import { AuthService } from '../../../core/services/auth.service';
+import { FeatureKey, FeatureService } from '../../../core/services/feature.service';
 import { StatesGroup, getStatesOfGroup, isEventsCollective } from '../../../models/value';
 import { RequirementPanel } from '../../dashboard/requirement-panel/requirement-panel';
 
@@ -77,6 +78,10 @@ export class YouthList implements OnInit {
   private auth = inject(AuthService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
+  private features = inject(FeatureService);
+
+  /** The section belongs to the "Jugend" switch (server/features.py); the menu hides it too. */
+  readonly enabled = computed(() => this.features.isEnabled(FeatureKey.youth));
 
   readonly part = toSignal(this.route.fragment, { initialValue: null });
   readonly stateGroup = signal<StatesGroup>(StatesGroup.Active);
@@ -177,7 +182,8 @@ export class YouthList implements OnInit {
     this.sessions.ensureSummaries();
     this.values.loadValues();
     this.names.loadNames();
-    this.requirements.ensureOverview();
+    // Always fresh: the switch may have been turned on since the last visit.
+    this.requirements.load();
   }
 
   setPart(value: string | null): void {

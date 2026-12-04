@@ -7,6 +7,44 @@ import { ButtonModule } from 'primeng/button';
 import { TooltipModule } from 'primeng/tooltip';
 import { AuthService } from '../../services/auth.service';
 import { BreadcrumbBar } from '../breadcrumb-bar/breadcrumb-bar';
+import { FeatureKey, FeatureService } from '../../services/feature.service';
+
+const NAV_ITEMS: MenuItem[] = [
+  { label: 'Dashboard', icon: 'pi pi-home', routerLink: '/dashboard' },
+  {
+    label: 'Kurse',
+    icon: 'pi pi-comments',
+    routerLink: '/instructions',
+    items: [
+      { label: 'Winter', routerLink: '/instructions', fragment: 'winter' },
+      { label: 'Sommer', routerLink: '/instructions', fragment: 'summer' },
+      { label: 'Indoor', routerLink: '/instructions', fragment: 'indoor' },
+    ],
+  },
+  {
+    label: 'Touren',
+    icon: 'pi pi-globe',
+    routerLink: '/tours',
+    items: [
+      { label: 'Winter', routerLink: '/tours', fragment: 'winter' },
+      { label: 'Sommer', routerLink: '/tours', fragment: 'summer' },
+      { label: 'Jugend', routerLink: '/tours', fragment: 'youth' },
+    ],
+  },
+  {
+    label: 'Jugend',
+    icon: 'pi pi-face-smile',
+    routerLink: '/youth',
+    items: [
+      { label: 'Jugend on Tour', routerLink: '/youth', fragment: 'tours' },
+      { label: 'Gruppentermine', routerLink: '/youth', fragment: 'sessions' },
+      { label: 'Events', routerLink: '/youth', fragment: 'events' },
+    ],
+  },
+  { label: 'Gruppen', icon: 'pi pi-users', routerLink: '/sessions' },
+  { label: 'Events', icon: 'pi pi-bookmark', routerLink: '/events' },
+  { label: 'Trainer', icon: 'pi pi-id-card', routerLink: '/trainers' },
+];
 
 /**
  * Navigation and, on the right, who is logged in and as what. Logging in
@@ -22,48 +60,18 @@ import { BreadcrumbBar } from '../breadcrumb-bar/breadcrumb-bar';
 export class MainMenu {
   private auth = inject(AuthService);
   private router = inject(Router);
+  private features = inject(FeatureService);
 
   readonly user = this.auth.user;
   readonly isLoggedIn = this.auth.isLoggedIn;
   /** "Trainer", "Geschäftsstelle" or "Administrator" — the role's German label. */
   readonly roleLabel = computed(() => this.user().role ?? '');
 
-  readonly navItems: MenuItem[] = [
-    { label: 'Dashboard', icon: 'pi pi-home', routerLink: '/dashboard' },
-    {
-      label: 'Kurse',
-      icon: 'pi pi-comments',
-      routerLink: '/instructions',
-      items: [
-        { label: 'Winter', routerLink: '/instructions', fragment: 'winter' },
-        { label: 'Sommer', routerLink: '/instructions', fragment: 'summer' },
-        { label: 'Indoor', routerLink: '/instructions', fragment: 'indoor' },
-      ],
-    },
-    {
-      label: 'Touren',
-      icon: 'pi pi-globe',
-      routerLink: '/tours',
-      items: [
-        { label: 'Winter', routerLink: '/tours', fragment: 'winter' },
-        { label: 'Sommer', routerLink: '/tours', fragment: 'summer' },
-        { label: 'Jugend', routerLink: '/tours', fragment: 'youth' },
-      ],
-    },
-    {
-      label: 'Jugend',
-      icon: 'pi pi-face-smile',
-      routerLink: '/youth',
-      items: [
-        { label: 'Jugend on Tour', routerLink: '/youth', fragment: 'tours' },
-        { label: 'Gruppentermine', routerLink: '/youth', fragment: 'sessions' },
-        { label: 'Events', routerLink: '/youth', fragment: 'events' },
-      ],
-    },
-    { label: 'Gruppen', icon: 'pi pi-users', routerLink: '/sessions' },
-    { label: 'Events', icon: 'pi pi-bookmark', routerLink: '/events' },
-    { label: 'Trainer', icon: 'pi pi-id-card', routerLink: '/trainers' },
-  ];
+  /** The youth section shows only while the "Jugend" switch is on. */
+  readonly navItems = computed<MenuItem[]>(() => {
+    const youth = this.features.isEnabled(FeatureKey.youth);
+    return NAV_ITEMS.filter((item) => youth || item.routerLink !== '/youth');
+  });
 
   readonly userMenu: MenuItem[] = [
     {

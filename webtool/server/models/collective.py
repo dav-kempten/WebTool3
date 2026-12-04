@@ -213,8 +213,13 @@ class Session(TimeMixin, GuidedEventMixin, RequirementMixin, EquipmentMixin, Sta
         return output.getvalue()
 
     def open_notice(self):
-        """Der Hinweis "Gruppe on Tour" für die Homepage -- leer, solange Haken oder Datum fehlen."""
+        """Der Hinweis "Gruppe on Tour" für die Homepage -- leer, solange Haken oder Datum
+        fehlen oder der Schalter "Gruppe on Tour" (server/features.py) aus ist."""
+        from server import features
+
         if not (self.group_on_tour and self.open_from):
+            return ''
+        if not features.is_enabled(features.GROUP_ON_TOUR):
             return ''
         return 'Ab dem {} steht dieser Termin auch Teilnehmenden außerhalb der Gruppe offen.'.format(
             date(self.open_from, 'j. F Y'))

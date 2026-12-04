@@ -9,6 +9,7 @@ import { ValuesStore } from '../../../core/stores/values.store';
 import { NamesStore } from '../../../core/stores/names.store';
 import { YouthRequirementsStore } from '../../../core/stores/requirements.store';
 import { AuthService } from '../../../core/services/auth.service';
+import { FeatureService } from '../../../core/services/feature.service';
 import { PermissionLevel } from '../../../core/services/permission';
 import { Collective, States } from '../../../models/value';
 import { TourSummary } from '../../../models/tour';
@@ -72,7 +73,8 @@ function setup(tours: TourSummary[], sessions: SessionSummary[], collectives: Co
         },
       },
       { provide: NamesStore, useValue: { nameById: signal(new Map()), loadNames: noop } },
-      { provide: YouthRequirementsStore, useValue: { ensureOverview: noop } },
+      { provide: YouthRequirementsStore, useValue: { load: noop } },
+      { provide: FeatureService, useValue: { isEnabled: () => true } },
       {
         provide: AuthService,
         useValue: {

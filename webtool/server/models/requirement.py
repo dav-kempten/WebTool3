@@ -46,6 +46,8 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
     SCOPES = {
         'all': (INSTRUCTION, TOUR, YOUTH),
         'youth': (YOUTH,),
+        # Das Dashboard, solange der Schalter "Jugend" aus ist (server/features.py).
+        'classic': (INSTRUCTION, TOUR),
     }
 
     # Winter- und Sommerprogramm werden getrennt geplant und auch getrennt

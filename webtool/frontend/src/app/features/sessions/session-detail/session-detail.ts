@@ -38,6 +38,7 @@ import { NamesStore } from '../../../core/stores/names.store';
 import { EventsStore } from '../../../core/stores/events.store';
 import { AuthService } from '../../../core/services/auth.service';
 import { AutoSaveService } from '../../../core/services/auto-save.service';
+import { FeatureKey, FeatureService } from '../../../core/services/feature.service';
 import { BreadcrumbService } from '../../../core/layout/breadcrumb.service';
 import { Session } from '../../../models/session';
 import { Event } from '../../../models/event';
@@ -116,6 +117,11 @@ export class SessionDetail {
   readonly youthGroup = computed(() => this.collective()?.youth ?? false);
   /** "Gruppe on Tour" ticked — only then is the opening date asked for. */
   readonly groupOnTour = signal(false);
+
+  private features = inject(FeatureService);
+  /** Beta switches (server/features.py): without them the fields stay hidden. */
+  readonly youthEnabled = computed(() => this.features.isEnabled(FeatureKey.youth));
+  readonly groupOnTourEnabled = computed(() => this.features.isEnabled(FeatureKey.groupOnTour));
 
   /** Field labels from the most recent failed save, for an inline hint next to the auto-save status. */
   readonly saveErrorSummary = computed(() =>

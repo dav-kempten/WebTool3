@@ -6,7 +6,8 @@ Termine einer Jugendgruppe sind immer als Jugend markiert; andere Termine
 """
 import pytest
 
-from server.models import Category, Requirement, Session
+from server import features
+from server.models import Category, Requirement, Season, Session
 from server.tests.helpers import THIS, day, post_tour
 from server.tests.test_events import make_collective, post_session
 from server.tests.test_edit_lock import make_guide
@@ -175,3 +176,32 @@ def test_endpoint_takes_the_scope(api, seeded):
     response = api.get('/api/frontend/requirements/?scope=youth')
     assert response.status_code == 200
     assert api.get('/api/frontend/requirements/?scope=quatsch').status_code == 400
+
+
+# --- Schalter "Jugend" ------------------------------------------------------
+
+@pytest.fixture
+def planning_season(seeded):
+    return Season.for_year(Requirement.program_year())
+
+
+def dashboard_kinds(api, query=''):
+    body = api.get('/api/frontend/requirements/' + query).json()
+    return {g['kind'] for s in body['sections'] for g in s['groups']}
+
+
+def test_without_the_switch_youth_stays_out_of_the_endpoint(api, planning_season, skitour):
+    Requirement.objects.create(season=planning_season, category=skitour, kind=Requirement.YOUTH, minimum=2)
+    Requirement.objects.create(season=planning_season, category=skitour, kind=Requirement.TOUR, minimum=5)
+
+    assert dashboard_kinds(api) == {'tour'}
+    assert dashboard_kinds(api, '?scope=youth') == set()
+
+
+def test_with_the_switch_the_dashboard_lists_youth(api, planning_season, skitour):
+    features.switch(features.YOUTH, True, None)
+    Requirement.objects.create(season=planning_season, category=skitour, kind=Requirement.YOUTH, minimum=2)
+    Requirement.objects.create(season=planning_season, category=skitour, kind=Requirement.TOUR, minimum=5)
+
+    assert dashboard_kinds(api) == {'tour', 'youth'}
+    assert dashboard_kinds(api, '?scope=youth') == {'youth'}

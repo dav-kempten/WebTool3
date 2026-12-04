@@ -5,6 +5,7 @@ derselbe Inhalt wie in der Client-API, auch solange der Termin unveröffentlicht
 """
 import pytest
 
+from server import features
 from server.models import Category, Collective, Section, Session
 from server.tests.helpers import NEXT, day
 
@@ -66,18 +67,29 @@ def put_session(api, session, **changes):
     assert response.status_code == 200, response.content
 
 
-def test_group_on_tour_with_a_date_shows_the_notice(api, session):
+@pytest.fixture
+def group_on_tour():
+    features.switch(features.GROUP_ON_TOUR, True, None)
+
+
+def test_group_on_tour_with_a_date_shows_the_notice(api, session, group_on_tour):
     put_session(api, session, groupOnTour=True, openFrom=day(NEXT, '02-01'))
     text = preview_text(api, session)
     assert '<strong>Gruppe on Tour:</strong>' in text
     assert 'Ab dem 1. Februar {}'.format(NEXT) in text
 
 
+def test_the_switch_off_hides_the_notice(api, session):
+    put_session(api, session, groupOnTour=True, openFrom=day(NEXT, '02-01'))
+    assert 'Gruppe on Tour' not in preview_text(api, session)
+
+
 @pytest.mark.parametrize('changes', [
+    dict(groupOnTour=False, openFrom=None),      # beides leer
     dict(groupOnTour=True, openFrom=None),       # Haken ohne Datum
     dict(groupOnTour=False, openFrom='{}-02-01'),  # Datum ohne Haken
 ])
-def test_without_both_there_is_no_notice(api, session, changes):
+def test_without_both_there_is_no_notice(api, session, group_on_tour, changes):
     if changes['openFrom']:
         changes['openFrom'] = changes['openFrom'].format(NEXT)
     put_session(api, session, **changes)
