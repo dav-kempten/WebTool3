@@ -255,3 +255,24 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
 }
+
+// Rückfrage der Geschäftsstelle (server/claim_office.py), oben im Dialog.
+.avk-claim-query {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: 6px;
+  background: var(--p-message-warn-background, #fff7ed);
+  color: var(--p-message-warn-color, #9a3412);
+  border: 1px solid var(--p-message-warn-border-color, #fed7aa);
+
+  .pi {
+    margin-top: 0.15rem;
+  }
+
+  p {
+    margin: 0.25rem 0;
+    white-space: pre-line;
+  }
+}

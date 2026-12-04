@@ -3,7 +3,11 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Observable } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import {
+  ClaimAction,
+  ClaimBulkResult,
   ClaimCodeSent,
+  ClaimHistory,
+  ClaimProcess,
   ClaimDefaults,
   ClaimInput,
   ClaimKind,
@@ -92,7 +96,46 @@ export class ClaimService {
     return this.http.patch<ClaimSubmission>(`/api/frontend/claims/${submissionId}/`, marks);
   }
 
-  downloadSubmission(submission: ClaimSubmission): void {
+  // --- Reiter "Abrechnungen" der Geschäftsstelle (server/claim_office.py) ---
+
+  processes(): Observable<ClaimProcess[]> {
+    return this.http.get<ClaimProcess[]>('/api/frontend/claims/processes/');
+  }
+
+  /** Noch nicht angefasste Abrechnungen, für den Zähler am Reiter. */
+  pendingCount(): Observable<{ submitted: number }> {
+    return this.http.get<{ submitted: number }>('/api/frontend/claims/count/');
+  }
+
+  history(id: number): Observable<ClaimHistory> {
+    return this.http.get<ClaimHistory>(`/api/frontend/claims/${id}/history/`);
+  }
+
+  act(id: number, action: ClaimAction, text = ''): Observable<ClaimProcess> {
+    return this.http.post<ClaimProcess>(`/api/frontend/claims/${id}/act/`, { action, text });
+  }
+
+  bulkPaid(ids: number[]): Observable<ClaimBulkResult> {
+    return this.http.post<ClaimBulkResult>('/api/frontend/claims/bulk-paid/', { ids });
+  }
+
+  /** CSV für die Buchhaltung, genau die übergebenen Vorgänge. */
+  exportCsv(ids: number[]): void {
+    this.http
+      .post('/api/frontend/claims/export/', { ids }, { observe: 'response', responseType: 'blob' })
+      .subscribe({
+        next: (response) => saveDownload(response, 'Abrechnungen.csv'),
+        error: () =>
+          this.messages.add({
+            severity: 'error',
+            summary: 'Export fehlgeschlagen',
+            detail: 'Die Liste konnte nicht exportiert werden.',
+            life: 8000,
+          }),
+      });
+  }
+
+  downloadSubmission(submission: Pick<ClaimSubmission, 'id' | 'reference' | 'version'>): void {
     this.http
       .get(`/api/frontend/claims/${submission.id}/pdf/`, { observe: 'response', responseType: 'blob' })
       .subscribe({

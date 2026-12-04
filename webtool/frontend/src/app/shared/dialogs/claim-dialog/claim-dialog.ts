@@ -78,6 +78,12 @@ export class ClaimDialog {
 
   /** Bereits eingereichte Fassungen dieser Veranstaltung (eigene; die Geschäftsstelle sieht alle). */
   readonly submissions = signal<ClaimSubmission[]>([]);
+  /** Die Geschäftsstelle sieht die Rückfragen aller Trainer, dann mit Namen. */
+  readonly isOfficeUser = this.auth.isOfficeOrAbove;
+  /** Offene Rückfragen der Geschäftsstelle an den neuesten Fassungen: oben im Dialog. */
+  readonly openQueries = computed(() =>
+    this.submissions().filter((s) => s.status === 'submitted' && s.stage === 'query' && s.query),
+  );
   readonly submitStep = signal<SubmitStep>('idle');
   readonly assured = signal(false);
   readonly code = signal('');

@@ -69,6 +69,9 @@ const SUBMISSION: ClaimSubmission = {
   approvedBy: '',
   paid: null,
   paidBy: '',
+  stage: 'submitted',
+  query: '',
+  handlerName: '',
 };
 
 const RESULT: ClaimResult = {

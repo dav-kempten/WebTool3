@@ -21,6 +21,16 @@ export const authGuard: CanActivateChildFn = async (_route, state) => {
   });
 };
 
+/** Nur Geschäftsstelle und Administratoren, z. B. der Reiter "Abrechnungen". */
+export const officeGuard: CanActivateFn = async () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  // Immer auf die Sitzungsprüfung warten: Die zwischengespeicherte Rolle kann
+  // veraltet sein, und ein frisch geöffneter Tab käme sonst aufs Dashboard.
+  await auth.ready;
+  return auth.isOfficeOrAbove() ? true : router.createUrlTree(['/dashboard']);
+};
+
 /** Who is logged in already skips the login page. */
 export const loginGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);

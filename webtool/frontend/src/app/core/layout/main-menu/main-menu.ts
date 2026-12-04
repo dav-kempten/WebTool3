@@ -8,6 +8,7 @@ import { TooltipModule } from 'primeng/tooltip';
 import { AuthService } from '../../services/auth.service';
 import { BreadcrumbBar } from '../breadcrumb-bar/breadcrumb-bar';
 import { FeatureKey, FeatureService } from '../../services/feature.service';
+import { ClaimCountService } from '../../services/claim-count.service';
 
 const NAV_ITEMS: MenuItem[] = [
   { label: 'Dashboard', icon: 'pi pi-home', routerLink: '/dashboard' },
@@ -61,16 +62,32 @@ export class MainMenu {
   private auth = inject(AuthService);
   private router = inject(Router);
   private features = inject(FeatureService);
+  private claimCount = inject(ClaimCountService);
 
   readonly user = this.auth.user;
   readonly isLoggedIn = this.auth.isLoggedIn;
   /** "Trainer", "Geschäftsstelle" or "Administrator" — the role's German label. */
   readonly roleLabel = computed(() => this.user().role ?? '');
 
-  /** The youth section shows only while the "Jugend" switch is on. */
+  /**
+   * The youth section shows only while the "Jugend" switch is on. Right of the
+   * dashboard, the office gets "Abrechnungen" with the number nobody has taken yet.
+   */
   readonly navItems = computed<MenuItem[]>(() => {
     const youth = this.features.isEnabled(FeatureKey.youth);
-    return NAV_ITEMS.filter((item) => youth || item.routerLink !== '/youth');
+    const items = NAV_ITEMS.filter((item) => youth || item.routerLink !== '/youth');
+    if (!this.claimCount.active()) {
+      return items;
+    }
+    const pending = this.claimCount.pending();
+    const claims: MenuItem = {
+      label: 'Abrechnungen',
+      icon: 'pi pi-wallet',
+      routerLink: '/claims',
+      badge: pending > 0 ? String(pending) : undefined,
+      title: pending > 0 ? `${pending} eingereicht, noch nicht übernommen` : undefined,
+    };
+    return [items[0], claims, ...items.slice(1)];
   });
 
   readonly userMenu: MenuItem[] = [

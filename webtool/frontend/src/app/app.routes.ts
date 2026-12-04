@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, loginGuard } from './core/guards/auth.guard';
+import { authGuard, loginGuard, officeGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   {
@@ -17,6 +17,14 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/dashboard/dashboard').then((m) => m.Dashboard),
         data: { breadcrumb: 'Dashboard' },
+      },
+      // Abrechnungen: nur Geschäftsstelle und Administratoren (server/claim_office.py).
+      {
+        path: 'claims',
+        canActivate: [officeGuard],
+        data: { breadcrumb: 'Abrechnungen' },
+        loadComponent: () =>
+          import('./features/claims/claim-desk/claim-desk').then((m) => m.ClaimDesk),
       },
       {
         path: 'tours',

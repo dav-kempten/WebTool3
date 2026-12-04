@@ -1,6 +1,6 @@
 import { ClaimSubmission } from '../../models/claim';
 import { States } from '../../models/value';
-import { claimableState, claimedEventIds } from './claim-list';
+import { claimButton, claimStages, claimableState } from './claim-list';
 
 function submission(change: Partial<ClaimSubmission>): ClaimSubmission {
   return {
@@ -21,6 +21,9 @@ function submission(change: Partial<ClaimSubmission>): ClaimSubmission {
     approvedBy: '',
     paid: null,
     paidBy: '',
+    stage: 'submitted',
+    query: '',
+    handlerName: '',
     ...change,
   };
 }
@@ -35,17 +38,26 @@ describe('claimableState', () => {
   });
 });
 
-describe('claimedEventIds', () => {
+describe('claimStages', () => {
   it('keeps submitted claims of the asked kind, without blanks and superseded ones', () => {
-    const ids = claimedEventIds(
+    const stages = claimStages(
       [
-        submission({ eventId: 10 }),
+        submission({ eventId: 10, stage: 'query' }),
         submission({ eventId: 11, status: 'superseded' }),
         submission({ eventId: 12, kind: 'course' }),
         submission({ eventId: null, blank: true }),
       ],
       'tour',
     );
-    expect([...ids]).toEqual([10]);
+    expect([...stages]).toEqual([[10, 'query']]);
+  });
+});
+
+describe('claimButton', () => {
+  it('is open without a claim, orange on a query, claimed otherwise', () => {
+    expect(claimButton(undefined)).toBe('open');
+    expect(claimButton('query')).toBe('query');
+    expect(claimButton('working')).toBe('claimed');
+    expect(claimButton('paid')).toBe('claimed');
   });
 });

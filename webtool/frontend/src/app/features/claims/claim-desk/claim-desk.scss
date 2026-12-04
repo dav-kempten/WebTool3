@@ -1,0 +1,169 @@
+.avk-desk-filters {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.avk-desk-check {
+  width: 3rem;
+}
+
+.avk-desk-right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.avk-desk-muted {
+  font-size: 0.85em;
+  opacity: 0.65;
+}
+
+.avk-desk-active > td {
+  background: var(--p-highlight-background, #eef6ee) !important;
+}
+
+// Das Seitenpanel; ::ng-deep, weil PrimeNG den Drawer an den body hängt.
+:host ::ng-deep .avk-desk-drawer {
+  width: min(34rem, 100vw);
+}
+
+.avk-desk-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+
+  h3 {
+    margin: 0.5rem 0;
+  }
+
+  h4 {
+    margin: 0 0 0.5rem;
+    font-size: 0.95rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    opacity: 0.7;
+  }
+}
+
+.avk-desk-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.avk-desk-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.5rem;
+
+  dt {
+    opacity: 0.65;
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.avk-desk-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.avk-desk-query {
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  background: var(--p-message-warn-background, #fff7ed);
+  color: var(--p-message-warn-color, #9a3412);
+  border: 1px solid var(--p-message-warn-border-color, #fed7aa);
+
+  p {
+    margin: 0.25rem 0 0;
+    white-space: pre-line;
+  }
+}
+
+.avk-desk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.avk-desk-text {
+  width: 100%;
+  margin: 0.75rem 0 0.5rem;
+}
+
+.avk-desk-versions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    display: grid;
+    grid-template-columns: 5.5rem 1fr auto 6.5rem auto;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.2rem 0;
+  }
+
+  li + li {
+    border-top: 1px solid var(--p-content-border-color, #e5e7eb);
+  }
+}
+
+.avk-desk-superseded {
+  opacity: 0.6;
+}
+
+// Die Historie als Zeitleiste, neueste oben.
+.avk-desk-history {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 0.9rem;
+  border-left: 2px solid var(--p-content-border-color, #e5e7eb);
+
+  li {
+    position: relative;
+    padding: 0 0 0.85rem 0.5rem;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: -1.3rem;
+      top: 0.35rem;
+      width: 0.6rem;
+      height: 0.6rem;
+      border-radius: 50%;
+      background: var(--p-primary-color, #4a9e3a);
+    }
+  }
+
+  p {
+    margin: 0.25rem 0 0;
+    white-space: pre-line;
+  }
+}
+
+.avk-desk-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+}
+
+.avk-desk-internal {
+  &::before {
+    background: var(--p-surface-400, #9ca3af) !important;
+  }
+
+  p {
+    font-style: italic;
+  }
+}
+
+.avk-desk-query-event::before {
+  background: var(--p-orange-500, #f97316) !important;
+}

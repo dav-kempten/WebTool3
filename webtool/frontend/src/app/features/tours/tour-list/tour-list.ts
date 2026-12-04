@@ -32,7 +32,8 @@ import { toIsoDate } from '../../../shared/util/date';
 import { endNotBeforeStartValidator } from '../../../shared/util/validators';
 import { TourCreateDialog } from '../../../shared/dialogs/tour-create-dialog/tour-create-dialog';
 import { ClaimDialog } from '../../../shared/dialogs/claim-dialog/claim-dialog';
-import { claimableState, claimedEventIds } from '../../../shared/util/claim-list';
+import { ClaimButton, claimButton, claimStages, claimableState } from '../../../shared/util/claim-list';
+import { ClaimStage } from '../../../models/claim';
 
 interface TourRow extends TourSummary {
   stateName: string;
@@ -152,8 +153,8 @@ export class TourList implements OnInit {
 
   // --- Abrechnung (Beta-Schalter "claim") ---
   readonly claimEnabled = computed(() => this.features.isEnabled(FeatureKey.claim));
-  /** Wozu der Nutzer selbst schon eine Abrechnung eingereicht hat. */
-  readonly claimed = signal<ReadonlySet<number>>(new Set());
+  /** Wozu der Nutzer selbst schon eine Abrechnung eingereicht hat, und wie weit sie ist. */
+  readonly claimed = signal<ReadonlyMap<number, ClaimStage>>(new Map());
   readonly claimEventId = signal<number | null>(null);
   readonly showClaim = signal(false);
 
@@ -218,6 +219,10 @@ export class TourList implements OnInit {
     );
   }
 
+  claimButton(id: number): ClaimButton {
+    return claimButton(this.claimed().get(id));
+  }
+
   openClaim(item: TourSummary): void {
     this.claimEventId.set(item.id);
     this.showClaim.set(true);
@@ -233,8 +238,8 @@ export class TourList implements OnInit {
 
   private loadClaimed(): void {
     this.claims.submissions({ mine: true }).subscribe({
-      next: (list) => this.claimed.set(claimedEventIds(list, 'tour')),
-      error: () => this.claimed.set(new Set()),
+      next: (list) => this.claimed.set(claimStages(list, 'tour')),
+      error: () => this.claimed.set(new Map()),
     });
   }
 

@@ -219,6 +219,11 @@ export interface ClaimSubmission {
   approvedBy: string;
   paid: string | null;
   paidBy: string;
+  /** Bearbeitungsstand der Geschäftsstelle (server/claim_office.py). */
+  stage: ClaimStage;
+  /** Die offene Rückfrage an den Trainer, sonst leer. */
+  query: string;
+  handlerName: string;
   /** Nur in der Antwort aufs Bestätigen: ob die Mails hinausgingen. */
   mailed?: boolean;
 }
@@ -236,6 +241,80 @@ export interface ClaimSubmissionFilter {
 
 /** Wie weit eine eingereichte Fassung ist, in einem Wort. */
 export function submissionStatus(submission: ClaimSubmission): string {
-  const state = submission.paid ? 'ausgezahlt' : submission.approved ? 'geprüft' : 'eingereicht';
+  const state = CLAIM_STAGES[submission.stage]?.label.toLowerCase() ?? 'eingereicht';
   return submission.status === 'superseded' ? `ersetzt (${state})` : state;
+}
+
+/** Bearbeitungsstand eines Vorgangs, in der Reihenfolge des Ablaufs. */
+export type ClaimStage = 'submitted' | 'working' | 'query' | 'approved' | 'paid';
+
+export const CLAIM_STAGES: Record<ClaimStage, { label: string; severity: 'info' | 'warn' | 'success' | 'secondary' | 'contrast' }> = {
+  submitted: { label: 'Eingereicht', severity: 'info' },
+  working: { label: 'In Bearbeitung', severity: 'secondary' },
+  query: { label: 'Rückfrage', severity: 'warn' },
+  approved: { label: 'Geprüft', severity: 'success' },
+  paid: { label: 'Ausgezahlt', severity: 'contrast' },
+};
+
+/** Noch nicht ausgezahlt: was die Geschäftsstelle standardmäßig sieht. */
+export const OPEN_STAGES: ClaimStage[] = ['submitted', 'working', 'query', 'approved'];
+
+/** Eine Zeile im Reiter "Abrechnungen": die neueste Fassung eines Vorgangs. */
+export interface ClaimProcess {
+  id: number;
+  kind: 'tour' | 'course';
+  blank: boolean;
+  eventId: number | null;
+  reference: string;
+  title: string;
+  eventDate: string | null;
+  /** Saison (Programmjahr Dez.–Nov.) der Veranstaltung. */
+  season: number | null;
+  trainerId: number | null;
+  trainerName: string;
+  memberId: string;
+  version: number;
+  total: string;
+  confirmed: string;
+  stage: ClaimStage;
+  handlerId: number | null;
+  handlerName: string;
+  query: string;
+  approved: string | null;
+  approvedBy: string;
+  paid: string | null;
+  paidBy: string;
+}
+
+export type ClaimAction =
+  | 'take'
+  | 'release'
+  | 'query'
+  | 'unquery'
+  | 'approve'
+  | 'unapprove'
+  | 'pay'
+  | 'unpay'
+  | 'note';
+
+export interface ClaimHistoryEvent {
+  id: number;
+  action: ClaimAction | 'submitted';
+  label: string;
+  user: string;
+  created: string;
+  text: string;
+  /** Interne Notiz: der Trainer sieht sie nie. */
+  internal: boolean;
+  version: number;
+}
+
+export interface ClaimHistory {
+  versions: { id: number; version: number; status: 'submitted' | 'superseded'; total: string; confirmed: string; stage: ClaimStage }[];
+  events: ClaimHistoryEvent[];
+}
+
+export interface ClaimBulkResult {
+  paid: number[];
+  skipped: { id: number; reference: string; reason: string }[];
 }

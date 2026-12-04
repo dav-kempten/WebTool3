@@ -14,6 +14,16 @@
     @let d = defaults()!;
     @let c = claim()!;
     <div class="avk-claim">
+      @for (q of openQueries(); track q.id) {
+        <div class="avk-claim-query" role="alert">
+          <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+          <div>
+            <strong>Rückfrage der Geschäftsstelle{{ isOfficeUser() ? ' an ' + q.trainerName : '' }} zu Fassung {{ q.version }}:</strong>
+            <p>{{ q.query }}</p>
+            <span class="avk-claim-muted">Bitte korrigieren und noch einmal einreichen – die neue Fassung ersetzt die alte.</span>
+          </div>
+        </div>
+      }
       @if (isBlank()) {
         <p class="avk-claim-muted">
           Blanko-Formular für eine Veranstaltung, die nicht im WebTool steht. Gespeichert wird erst beim Einreichen.
