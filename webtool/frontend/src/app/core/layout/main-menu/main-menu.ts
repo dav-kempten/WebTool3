@@ -90,7 +90,14 @@ export class MainMenu {
     return [items[0], claims, ...items.slice(1)];
   });
 
-  readonly userMenu: MenuItem[] = [
+  /** Oben, wer angemeldet ist: auf dem Handy steht der Name sonst nirgends. */
+  readonly userMenu = computed<MenuItem[]>(() => [
+    {
+      label: `${this.user().firstName} ${this.user().lastName}` + (this.roleLabel() ? ` · ${this.roleLabel()}` : ''),
+      icon: 'pi pi-id-card',
+      disabled: true,
+    },
+    { separator: true },
     {
       label: 'Mein Profil',
       icon: 'pi pi-user',
@@ -101,7 +108,7 @@ export class MainMenu {
         }
       },
     },
-  ];
+  ]);
 
   logout(): void {
     this.auth.logout(() => void this.router.navigate(['/login']));

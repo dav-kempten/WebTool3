@@ -120,12 +120,6 @@
   font-size: 1.4rem;
 }
 
-@media (max-width: 640px) {
-  .avk-quick-group {
-    grid-template-columns: 1fr;
-    gap: 0.35rem;
-  }
-}
 
 .avk-my-events {
   list-style: none;
@@ -188,4 +182,106 @@
 .avk-my-empty {
   margin: 0;
   opacity: 0.7;
+}
+
+// --- Handy ------------------------------------------------------------------
+// Kacheln zu zweit oder dritt nebeneinander, Symbol über dem Titel, ohne Beschreibung;
+// die Zeilen von "Meine Touren/Kurse" zweizeilig statt vier Spalten.
+
+@media (max-width: 640px) {
+  .avk-dashboard-header {
+    margin-bottom: 1.25rem;
+
+    h1 {
+      font-size: 1.65rem;
+    }
+
+    p {
+      font-size: 1rem;
+    }
+  }
+
+  .avk-quick {
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .avk-quick-group {
+    grid-template-columns: 1fr;
+    gap: 0.4rem;
+  }
+
+  .avk-quick-label {
+    font-size: 0.8rem;
+  }
+
+  .avk-quick-tiles {
+    grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+    gap: 0.6rem;
+  }
+
+  .avk-quick-tile {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
+    min-height: 0;
+    padding: 0.8rem 0.9rem;
+
+    i {
+      font-size: 1.5rem;
+    }
+
+    strong {
+      font-size: 1rem;
+      hyphens: auto;
+    }
+
+    small {
+      display: none;
+    }
+  }
+
+  .avk-dashboard-module {
+    margin-top: 1rem;
+  }
+
+  .avk-dashboard-my {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .avk-card-title {
+    font-size: 1.25rem;
+  }
+
+  .avk-my-events a {
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      'ref date'
+      'title title'
+      'state state';
+    gap: 0.1rem 0.75rem;
+    padding: 0.65rem 0.25rem;
+    font-size: 1rem;
+  }
+
+  .avk-my-ref {
+    grid-area: ref;
+  }
+
+  .avk-my-date {
+    grid-area: date;
+    justify-self: end;
+    font-size: 0.95rem;
+  }
+
+  .avk-my-title {
+    grid-area: title;
+    white-space: normal;
+  }
+
+  .avk-my-state {
+    grid-area: state;
+    font-size: 0.9rem;
+  }
 }

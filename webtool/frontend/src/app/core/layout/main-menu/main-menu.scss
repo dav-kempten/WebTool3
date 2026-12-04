@@ -49,3 +49,42 @@
     margin-left: 0;
   }
 }
+
+/*
+ * Handy: das Logo links, rechts nur noch Abmelden als Symbol und das Menü.
+ * Name und Brotkrumen haben keinen Platz; wer angemeldet ist, steht im Menü
+ * unter dem Pfeil neben Abmelden.
+ */
+@media (max-width: 640px) {
+  .avk-brand {
+    padding-right: 0.5rem;
+  }
+
+  .avk-user {
+    display: none;
+  }
+
+  avk-breadcrumb-bar {
+    display: none;
+  }
+
+  :host ::ng-deep .p-menubar.p-menubar-mobile {
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+
+    .p-menubar-end {
+      order: 1;
+      margin-left: auto;
+    }
+
+    .p-menubar-button {
+      order: 2;
+      width: 2.5rem;
+      height: 2.5rem;
+    }
+
+    .p-splitbutton-button .p-button-label {
+      display: none;
+    }
+  }
+}
