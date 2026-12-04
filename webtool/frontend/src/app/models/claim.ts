@@ -85,7 +85,27 @@ export interface ClaimInput extends Partial<ClaimBlankEvent> {
   participants: number | null;
   invoiceDate: string | null;
   note: string;
+  /** Ids der hochgeladenen Belege (server/receipts.py), in der Reihenfolge im PDF. */
+  receipts?: number[];
 }
+
+/** Ein hochgeladener Beleg: Foto oder PDF, als Graustufenseiten gespeichert. */
+export interface ClaimReceipt {
+  id: number;
+  label: string;
+  filename: string;
+  pages: number;
+  /** Geschätzte Größe im PDF bei bester Qualität, in Byte. */
+  size: number;
+  /** Vorschaubild als data:-URL. */
+  thumb: string;
+}
+
+/** Höchstgröße des fertigen PDFs (Abrechnung und Belege) und was die Abrechnung selbst braucht. */
+export const RECEIPT_LIMIT = 300_000;
+export const CLAIM_PDF_ESTIMATE = 40_000;
+/** Wie weit das Backend die Belege höchstens verkleinert (bis etwa 100 dpi, geringere Qualität). */
+export const RECEIPT_SHRINK = 0.4;
 
 export interface ClaimRates {
   tour: { short: string; long: string };
@@ -128,6 +148,8 @@ export interface ClaimDefaults {
   /** Blanko-Formular: die Veranstaltung steht nicht im WebTool. */
   blank?: boolean;
   replaceable?: ClaimReplaceable[];
+  /** Belege der eigenen eingereichten Fassung: eine Korrektur übernimmt sie. */
+  receipts?: ClaimReceipt[];
 }
 
 /** Eine Zeile wie im Formular: Kategorie, Satz, Anzahl, Betrag. */

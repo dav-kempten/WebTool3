@@ -388,7 +388,22 @@ def defaults(activity, kind, user):
         participants=getattr(activity, 'cur_quantity', None) or None,
         invoiceDate=datetime.date.today().isoformat(),
         rates=rates(),
+        receipts=earlier_receipts(activity, kind, user),
     )
+
+
+def earlier_receipts(activity, kind, user):
+    """Die Belege der eigenen eingereichten Fassung: eine Korrektur übernimmt sie."""
+    from server import receipts as receipt_files
+    from server.models import ClaimSubmission
+
+    latest = ClaimSubmission.objects.filter(
+        status=ClaimSubmission.SUBMITTED, blank=False, guide__user=user,
+        **({'tour': activity} if kind == 'tour' else {'instruction': activity}),
+    ).defer('pdf').order_by('-version').first()
+    if latest is None:
+        return []
+    return [receipt_files.as_json(r) for r in latest.receipts.filter(user=user)]
 
 
 def rates():
@@ -491,6 +506,8 @@ class ClaimInputSerializer(serializers.Serializer):
     participants = serializers.IntegerField(min_value=0, max_value=999, allow_null=True, required=False, default=None)
     invoiceDate = serializers.DateField(allow_null=True, required=False, default=None)
     note = serializers.CharField(max_length=1000, allow_blank=True, default='')
+    # Hochgeladene Belege (server/receipts.py), in der Reihenfolge des Dialogs.
+    receipts = serializers.ListField(child=serializers.IntegerField(min_value=1), default=list, max_length=10)
 
     def validate_iban(self, value):
         if value.strip() and not iban_valid(value):
@@ -539,7 +556,19 @@ def night_needs_receipt(data):
     return any(n.get('receipt') is not None and n['receipt'] > NIGHT_FLAT for n in data.get('nights', []))
 
 
-NIGHT_RECEIPT_NOTE = f'Übernachtungskosten über {euro_text(NIGHT_FLAT)}: Der Beleg muss unbedingt mit eingereicht werden.'
+def needs_receipt(data):
+    """
+    Positionen, die nur mit Beleg gelten: eine Nacht über der Pauschale, Bahn/ÖPNV
+    und Sonstiges. Elektronisch eingereicht wird dann nur mit hochgeladenem Beleg.
+    """
+    return (night_needs_receipt(data) or bool(data.get('publicTransport'))
+            or any(e.get('amount') for e in data.get('expenses', [])))
+
+
+NIGHT_RECEIPT_NOTE = (f'Übernachtungskosten über {euro_text(NIGHT_FLAT)}: Der Beleg muss unbedingt '
+                      'hochgeladen bzw. beigefügt werden.')
+MISSING_RECEIPTS = {'receipts': ['Für Übernachtung über der Pauschale, Bahn/ÖPNV und Sonstiges bitte die Belege '
+                                 'hochladen. Ohne Belege geht nur das PDF zum Ausdrucken.']}
 
 
 def value_or_blank(value):
@@ -556,7 +585,7 @@ DECLARATION = (
 )
 
 
-def claim_source(kind, data, claim, info, submitted=None):
+def claim_source(kind, data, claim, info, submitted=None, receipts=()):
     """
     Der Inhalt des PDFs in TeX, im Aufbau des Formulars "Abrechnung". ``info``
     sind die Angaben zur Veranstaltung (Titel, Buchungscode, Ort, Beginn, Ende,
@@ -603,9 +632,12 @@ def claim_source(kind, data, claim, info, submitted=None):
     if night_needs_receipt(data):
         parts.append(f'\\claimSmall{{\\textbf{{{tex(NIGHT_RECEIPT_NOTE)}}}}}')
     parts.append(block('Fahrtkosten', claim.travel, 'Summe Fahrtkosten', tex(route)))
-    parts.append(block('Sonstiges (nur mit vorliegenden Originalbelegen)', claim.expenses, 'Summe Sonstiges'))
+    parts.append(block('Sonstiges (nur mit Beleg)', claim.expenses, 'Summe Sonstiges'))
     if (data.get('note') or '').strip():
         parts.append(f'\\claimSmall{{Bemerkung: {tex(data["note"].strip())}}}')
+    if receipts:
+        listed = '; '.join(f'{n}: {r.label or r.filename or "ohne Beschreibung"}' for n, r in enumerate(receipts, 1))
+        parts.append(f'\\claimSmall{{Belege im Anhang -- {tex(listed)}}}')
     parts.append('\\claimMobility')
 
     # Die IBAN ist Pflicht (require_iban); "lt. Mitgliederverwaltung" gibt es nicht mehr.
@@ -636,12 +668,32 @@ def claim_document(content, reference):
     return template('claim.tex').replace('%%Footer%%', tex(footer)).replace('%%Content%%', content)
 
 
-def claim_pdf(kind, data, info, submitted=None):
+def claim_pdf(kind, data, info, submitted=None, receipts=(), strict=False):
+    """
+    Das PDF der Abrechnung, mit den Belegen dahinter und höchstens 300 kB
+    (server/receipts.py). None, wenn LaTeX fehlt oder scheitert. Mit ``strict``
+    (Einreichen) wirft es ``receipts.TooLarge``, wenn die Belege nicht passen.
+    """
+    from server import receipts as receipt_files
     from server.printouts import render_pdf
 
     claim = compute(dict(data, kind=kind))
     label = info.get('reference') or info.get('title') or 'Blanko'
-    return render_pdf(claim_document(claim_source(kind, data, claim, info, submitted), label))
+    pdf = render_pdf(claim_document(claim_source(kind, data, claim, info, submitted, receipts), label))
+    if pdf is None:
+        return None
+    return receipt_files.finish(pdf, receipts, strict=strict)
+
+
+def attached(user, data):
+    """Die Belege aus den Angaben des Dialogs -- nur eigene."""
+    from server import receipts as receipt_files
+    return receipt_files.owned(user, data.get('receipts'))
+
+
+def too_large(error):
+    from django.http import JsonResponse
+    return JsonResponse({'receipts': [str(error)]}, status=400)
 
 
 # --- Schnittstelle --------------------------------------------------------------
@@ -687,7 +739,10 @@ def respond(request, activity, kind):
 
     if missing_iban(data):
         return missing_iban(data)
-    pdf = claim_pdf(kind, data, defaults(activity, kind, request.user))
+    try:
+        pdf = claim_pdf(kind, data, defaults(activity, kind, request.user), receipts=attached(request.user, data))
+    except serializers.ValidationError as error:
+        return JsonResponse(error.detail, status=400)
     if pdf is None:
         return JsonResponse(
             {'detail': 'Die Abrechnung konnte nicht erzeugt werden (LaTeX fehlt oder ist fehlgeschlagen).'},

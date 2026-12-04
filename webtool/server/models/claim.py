@@ -89,6 +89,9 @@ class ClaimSubmission(models.Model):
     confirmed_from = models.CharField('Eingereicht von (IP)', max_length=100, blank=True, default='')
     pdf = models.BinaryField('PDF', null=True, blank=True, editable=False)
     sha256 = models.CharField('SHA-256 des PDFs', max_length=64, blank=True, default='')
+    # Die hochgeladenen Belege dieser Fassung; sie stehen auch im PDF. Eine
+    # Korrektur kann sie übernehmen, daher viele zu viele.
+    receipts = models.ManyToManyField('ClaimReceipt', blank=True, related_name='submissions', verbose_name='Belege')
 
     approved = models.DateTimeField('Geprüft', null=True, blank=True)
     approved_by = models.ForeignKey(
@@ -159,3 +162,46 @@ class ClaimEvent(models.Model):
         verbose_name = 'Historie einer Abrechnung'
         verbose_name_plural = 'Historie der Abrechnungen'
         ordering = ('created', 'pk')
+
+
+class ClaimReceipt(models.Model):
+    """Ein hochgeladener Beleg zu einer Abrechnung (server/receipts.py).
+
+    Gespeichert wird nicht die Originaldatei, sondern ihre Seiten als
+    Graustufenbild in Druckauflösung (ClaimReceiptPage); daraus entsteht beim
+    Erzeugen des PDFs die passend verkleinerte Fassung. Ein Beleg, den keine
+    Abrechnung verwendet, wird nach ein paar Tagen gelöscht.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+', verbose_name='Hochgeladen von',
+    )
+    label = models.CharField('Beschreibung', max_length=80, blank=True, default='')
+    filename = models.CharField('Dateiname', max_length=120, blank=True, default='')
+    created = models.DateTimeField('Hochgeladen', default=timezone.now)
+    # Geschätzte Größe im PDF bei bester Qualität, für die Anzeige im Dialog.
+    size = models.PositiveIntegerField('Größe im PDF (geschätzt)', default=0)
+    thumb = models.BinaryField('Vorschau', editable=False)
+
+    def __str__(self):
+        return self.label or self.filename or str(self.pk)
+
+    class Meta:
+        verbose_name = 'Beleg'
+        verbose_name_plural = 'Belege'
+        ordering = ('pk',)
+
+
+class ClaimReceiptPage(models.Model):
+    """Eine Seite eines Belegs, als Graustufen-JPEG in Druckauflösung."""
+
+    receipt = models.ForeignKey(ClaimReceipt, on_delete=models.CASCADE, related_name='pages', verbose_name='Beleg')
+    number = models.PositiveSmallIntegerField('Seite')
+    image = models.BinaryField('Bild', editable=False)
+    width = models.PositiveIntegerField('Breite (px)')
+    height = models.PositiveIntegerField('Höhe (px)')
+
+    class Meta:
+        verbose_name = 'Belegseite'
+        verbose_name_plural = 'Belegseiten'
+        ordering = ('receipt', 'number')

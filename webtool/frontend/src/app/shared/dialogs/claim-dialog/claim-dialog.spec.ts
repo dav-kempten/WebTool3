@@ -6,7 +6,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../core/services/auth.service';
 import { ClaimService } from '../../../core/services/claim.service';
-import { ClaimDefaults, ClaimInput, ClaimResult, ClaimSubmission } from '../../../models/claim';
+import { ClaimDefaults, ClaimInput, ClaimReceipt, ClaimResult, ClaimSubmission } from '../../../models/claim';
 import { ClaimDialog } from './claim-dialog';
 
 const DEFAULTS: ClaimDefaults = {
@@ -74,6 +74,15 @@ const SUBMISSION: ClaimSubmission = {
   handlerName: '',
 };
 
+const RECEIPT: ClaimReceipt = {
+  id: 11,
+  label: 'Hütte',
+  filename: 'huette.jpg',
+  pages: 1,
+  size: 60_000,
+  thumb: 'data:image/jpeg;base64,AA==',
+};
+
 const RESULT: ClaimResult = {
   dayAmounts: ['32.50', '85.00'],
   nightAmounts: ['25.00'],
@@ -96,7 +105,9 @@ function setup(office = false, render = false, me = 7, kind = 'instructions', de
   const codeRequests: ClaimInput[] = [];
   const confirms: string[] = [];
   const filters: unknown[] = [];
+  const deleted: number[] = [];
   let confirmFails = false;
+  let nextReceipt = 20;
   TestBed.configureTestingModule({
     providers: [
       MessageService,
@@ -123,6 +134,13 @@ function setup(office = false, render = false, me = 7, kind = 'instructions', de
           requestCode: (_kind: string, _id: number, input: ClaimInput) => {
             codeRequests.push(input);
             return of({ id: 3, email: 'a***@example.org', minutes: 15 });
+          },
+          uploadReceipt: (_file: Blob, filename: string, label: string) =>
+            of({ ...RECEIPT, id: nextReceipt++, filename, label }),
+          renameReceipt: (id: number, label: string) => of({ ...RECEIPT, id, label }),
+          deleteReceipt: (id: number) => {
+            deleted.push(id);
+            return of(undefined);
           },
           confirm: (_id: number, code: string) => {
             confirms.push(code);
@@ -151,6 +169,7 @@ function setup(office = false, render = false, me = 7, kind = 'instructions', de
     confirms,
     failConfirm: () => (confirmFails = true),
     filters,
+    deleted,
   };
 }
 
@@ -300,6 +319,48 @@ describe('ClaimDialog', () => {
     expect(confirms).toEqual(['123456']);
     expect(dialog.submitStep()).toBe('done');
     expect(dialog.submitted()?.version).toBe(2);
+  });
+
+  it('wants receipts for receipt-bound items before a code, and sends them along', async () => {
+    const { dialog, codeRequests, downloads, deleted } = setup();
+    dialog.setIban('DE02120300000000202051');
+    dialog.assured.set(true);
+    dialog.patch({ publicTransport: 24.9 });
+    expect(dialog.receiptsMissing()).toBe(true);
+    dialog.requestCode();
+    expect(codeRequests).toHaveLength(0);
+
+    // Zum Ausdrucken geht es auch ohne.
+    dialog.download();
+    expect(downloads[0].receipts).toEqual([]);
+
+    await dialog.addReceipts([new File(['x'], 'ticket.jpg', { type: 'image/jpeg' })] as unknown as FileList);
+    expect(dialog.receipts().map((r) => r.label)).toEqual(['ticket']);
+    expect(dialog.receiptsMissing()).toBe(false);
+    dialog.requestCode();
+    expect(codeRequests[0].receipts).toEqual([20]);
+
+    // Ein neuer Beleg macht den Code ungültig.
+    await dialog.addReceipts([new File(['x'], 'quittung.pdf', { type: 'application/pdf' })] as unknown as FileList);
+    expect(dialog.submitStep()).toBe('idle');
+    dialog.removeReceipt(dialog.receipts()[0]);
+    expect(deleted).toEqual([20]);
+    expect(dialog.receipts().map((r) => r.id)).toEqual([21]);
+  });
+
+  it('refuses other files and takes over the receipts of the submitted version', async () => {
+    const { dialog } = setup(false, false, 7, 'instructions', { ...DEFAULTS, receipts: [RECEIPT] });
+    expect(dialog.receipts()).toEqual([RECEIPT]);
+    expect(dialog.receiptSpace().state).toBe('ok');
+
+    await dialog.addReceipts([new File(['x'], 'bild.gif', { type: 'image/gif' })] as unknown as FileList);
+    expect(dialog.receipts()).toHaveLength(1);
+    expect(dialog.receiptError()).toContain('bild.gif');
+
+    dialog.receipts.set([{ ...RECEIPT, size: 400_000 }]);
+    expect(dialog.receiptSpace().state).toBe('shrink');
+    dialog.receipts.set([{ ...RECEIPT, size: 900_000 }]);
+    expect(dialog.receiptSpace().state).toBe('full');
   });
 
   it('shows a refused code and lets the trainer try again', () => {

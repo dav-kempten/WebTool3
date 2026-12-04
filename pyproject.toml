@@ -21,6 +21,8 @@ dependencies = [
     'debugpy',
     # Erlaubte Tags in Beschreibungen für die Homepage (server/models/homepage.py).
     'nh3>=0.2.18',
+    # Belege zur Abrechnung (server/receipts.py): Fotos drehen, verkleinern, Graustufen.
+    'pillow>=11',
 ]
 
 [project.optional-dependencies]

@@ -318,7 +318,7 @@ def test_pdf_source_asks_for_the_receipt_of_an_expensive_night(course):
         data.is_valid(raise_exception=True)
         data = dict(data.validated_data)
         source = claims.claim_source('course', data, claims.compute(dict(data, kind='course')), info)
-        assert ('Der Beleg muss unbedingt mit eingereicht werden' in source) is expected, nights
+        assert ('Der Beleg muss unbedingt hochgeladen bzw. beigefügt werden' in source) is expected, nights
 
 
 def test_pdf_source_prints_a_given_iban_instead_of_the_blank(course):

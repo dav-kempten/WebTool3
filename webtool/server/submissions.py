@@ -35,8 +35,8 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
-from server import claim_office, claims, features, printouts
-from server.models import ClaimEvent, ClaimSubmission, Guide
+from server import claim_office, claims, features, printouts, receipts
+from server.models import ClaimEvent, ClaimReceipt, ClaimSubmission, Guide
 
 logger = logging.getLogger(__name__)
 
@@ -99,16 +99,36 @@ def request_code(request, activity, kind):
     serializer = claims.ClaimInputSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     event = event_of(activity, kind)
-    return send_code(request, guide, kind, dict(serializer.validated_data), activity=activity,
-                     reference=str(event.reference), title=event.title)
+    data = dict(serializer.validated_data)
+    return send_code(request, guide, kind, data, activity=activity,
+                     reference=str(event.reference), title=event.title,
+                     info=claims.defaults(activity, kind, request.user))
 
 
-def send_code(request, guide, kind, data, activity=None, reference='', title='', blank=False, series=None):
+def check_receipts(user, kind, data, info):
+    """
+    Belege, die die Angaben verlangen, müssen hochgeladen sein, und alles muss
+    in die 300 kB passen -- das prüft schon das Anfordern des Codes, damit der
+    Trainer nicht erst nach der Code-Eingabe davon erfährt.
+    """
+    attached = receipts.owned(user, data.get('receipts'))
+    if claims.needs_receipt(data) and not attached:
+        raise ValidationError(claims.MISSING_RECEIPTS)
+    if attached:
+        try:
+            claims.claim_pdf(kind, data, info, 'Elektronisch eingereicht', receipts=attached, strict=True)
+        except receipts.TooLarge as error:
+            raise ValidationError({'receipts': [str(error)]})
+
+
+def send_code(request, guide, kind, data, activity=None, reference='', title='', blank=False, series=None,
+              info=None):
     """Legt die wartende Einreichung an und mailt den Code an die hinterlegte Adresse."""
     data = dict(data, trainerId=guide.pk)
     if not data['name'].strip():
         raise ValidationError({'name': 'Bitte den Namen angeben.'})
     claims.require_iban(data)
+    check_receipts(request.user, kind, data, info or blank_info(data))
 
     email = (request.user.email or '').strip()
     if not email:
@@ -264,7 +284,10 @@ def blank_respond(request):
 
     if claims.missing_iban(data):
         return claims.missing_iban(data)
-    pdf = claims.claim_pdf(kind, data, blank_info(data))
+    try:
+        pdf = claims.claim_pdf(kind, data, blank_info(data), receipts=claims.attached(request.user, data))
+    except ValidationError as error:
+        return JsonResponse(error.detail, status=400)
     if pdf is None:
         return JsonResponse({'detail': 'Die Abrechnung konnte nicht erzeugt werden (LaTeX fehlt oder ist fehlgeschlagen).'},
                             status=503)
@@ -373,7 +396,15 @@ def confirm(request, submission):
         submission.confirmed = timezone.now()
         submission.confirmed_from = client_address(request)
         note = submitted_note(submission, previous)
-        pdf = claims.claim_pdf(submission.kind, data, info, note)
+        attached = receipts.owned(request.user, data.get('receipts'))
+        if claims.needs_receipt(data) and not attached:
+            transaction.set_rollback(True)
+            raise ValidationError(claims.MISSING_RECEIPTS)
+        try:
+            pdf = claims.claim_pdf(submission.kind, data, info, note, receipts=attached, strict=True)
+        except receipts.TooLarge as error:
+            transaction.set_rollback(True)
+            raise ValidationError({'receipts': [str(error)]})
         if pdf is None:
             # Der Code bleibt gültig: am Trainer liegt es nicht.
             transaction.set_rollback(True)
@@ -388,6 +419,7 @@ def confirm(request, submission):
             submission.series = submission.pk
         claim_office.carry_over(submission, previous)
         submission.save()
+        submission.receipts.set(attached)
         ClaimSubmission.objects.filter(pk__in=[s.pk for s in current]).update(status=ClaimSubmission.SUPERSEDED)
         claim_office.record(submission, ClaimEvent.SUBMITTED, request.user,
                             'Fassung {}'.format(submission.version), when=submission.confirmed)
@@ -556,6 +588,27 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def blank(self, request):
         """Das Blanko-Formular: Vorbelegung, Vorschau, PDF (blank_respond)."""
         return blank_respond(request)
+
+    @action(detail=False, methods=['post'], url_path='receipts')
+    def upload_receipt(self, request):
+        """Einen Beleg hochladen (multipart: file, label); er gehört dem, der ihn hochlädt."""
+        return Response(receipts.upload(request), status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=['delete', 'patch'], url_path=r'receipts/(?P<receipt>\d+)')
+    def change_receipt(self, request, receipt=None):
+        """Beschreibung ändern oder löschen; was schon eingereicht ist, bleibt."""
+        found = ClaimReceipt.objects.filter(pk=receipt, user=request.user).first()
+        if found is None:
+            raise NotFound('Diesen Beleg gibt es nicht.')
+        if request.method == 'PATCH':
+            if found.submissions.exists():
+                raise ValidationError({'label': 'Der Beleg ist schon eingereicht.'})
+            found.label = str(request.data.get('label') or '').strip()[:80]
+            found.save(update_fields=['label'])
+            return Response(receipts.as_json(found))
+        if not found.submissions.exists():
+            found.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=['post'], url_path='blank/submit')
     def blank_submit(self, request):

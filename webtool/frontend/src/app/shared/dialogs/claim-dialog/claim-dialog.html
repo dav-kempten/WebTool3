@@ -192,7 +192,7 @@
         </div>
         @if (nightNeedsReceipt()) {
           <p class="avk-claim-warn-text">
-            ⚠ Übernachtungskosten über {{ euro(d.rates.nightFlat) }}: Der Beleg muss unbedingt mit eingereicht werden.
+            ⚠ Übernachtungskosten über {{ euro(d.rates.nightFlat) }}: Der Beleg muss unbedingt hochgeladen (unten bei „Belege“) bzw. beigefügt werden.
           </p>
         }
         <p-button label="Nacht" icon="pi pi-plus" [text]="true" size="small" (onClick)="addNight()" />
@@ -239,7 +239,7 @@
 
       <!-- Sonstiges -->
       <section>
-        <h3>Sonstiges <span class="avk-claim-muted">nur mit Originalbeleg – z. B. Lift (Saisonkarte 80 % Tageskarte), Parken, Maut, Vignette 50 %</span></h3>
+        <h3>Sonstiges <span class="avk-claim-muted">nur mit Beleg – z. B. Lift (Saisonkarte 80 % Tageskarte), Parken, Maut, Vignette 50 %</span></h3>
         <div class="avk-claim-days">
           @for (expense of c.expenses; track $index; let i = $index) {
             <div class="avk-claim-day">
@@ -252,6 +252,56 @@
           }
         </div>
         <p-button label="Beleg" icon="pi pi-plus" [text]="true" size="small" (onClick)="addExpense()" />
+      </section>
+
+      <!-- Belege: kommen hinter die Abrechnung ins PDF, zusammen höchstens 300 kB -->
+      <section class="avk-claim-receipts">
+        <h3>Belege <span class="avk-claim-muted">Foto (JPG, PNG) oder PDF – für Übernachtung über der Pauschale, Bahn/ÖPNV und Sonstiges</span></h3>
+        @if (receipts().length) {
+          <ul class="avk-claim-receipt-list">
+            @for (r of receipts(); track r.id; let i = $index) {
+              <li>
+                <img [src]="r.thumb" alt="" class="avk-claim-thumb" />
+                <span class="avk-claim-muted">Beleg {{ i + 1 }}</span>
+                <input pInputText pSize="small" maxlength="80" class="avk-claim-grow" [ngModel]="r.label"
+                       (change)="renameReceipt(r, $any($event.target).value)" placeholder="Beschreibung, z. B. Hütte"
+                       aria-label="Beschreibung des Belegs" />
+                <span class="avk-claim-muted">{{ r.pages > 1 ? r.pages + ' Seiten, ' : '' }}{{ kb(r.size) }}</span>
+                <p-button icon="pi pi-times" [text]="true" size="small" severity="secondary" (onClick)="removeReceipt(r)"
+                          ariaLabel="Beleg entfernen" />
+              </li>
+            }
+          </ul>
+        }
+        <div class="avk-claim-receipt-add">
+          <input #receiptInput type="file" accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf" multiple hidden
+                 (change)="addReceipts(receiptInput.files, receiptInput)" />
+          <p-button label="Beleg hochladen" icon="pi pi-upload" [text]="true" size="small" [loading]="uploading() > 0"
+                    (onClick)="receiptInput.click()" />
+          @if (receipts().length) {
+            <div class="avk-claim-space" [attr.data-state]="receiptSpace().state"
+                 [title]="'Abrechnung und Belege zusammen, das PDF darf höchstens ' + receiptSpace().limitKb + ' kB haben'">
+              <div class="avk-claim-space-bar"><span [style.width.%]="receiptSpace().percent"></span></div>
+              <small>
+                ≈ {{ receiptSpace().kb }} von {{ receiptSpace().limitKb }} kB
+                @if (receiptSpace().state === 'shrink') {
+                  – die Belege werden dafür verkleinert
+                } @else if (receiptSpace().state === 'full') {
+                  – passt voraussichtlich nicht, bitte weniger oder kleinere Belege
+                }
+              </small>
+            </div>
+          }
+        </div>
+        @if (receiptError()) {
+          <small class="avk-claim-error">{{ receiptError() }}</small>
+        }
+        @if (receiptsMissing()) {
+          <p class="avk-claim-warn-text">
+            ⚠ Für die Positionen mit Beleg bitte die Belege hochladen – sonst geht nur „PDF erstellen“ zum Ausdrucken
+            mit beigelegten Originalen.
+          </p>
+        }
       </section>
 
       <!-- Abschluss -->
@@ -323,9 +373,13 @@
               </label>
             </div>
             <p-button label="Code anfordern" icon="pi pi-envelope" [loading]="submitStep() === 'requesting'"
-                      [disabled]="!assured() || !ibanOk() || blankIncomplete()" (onClick)="requestCode()" />
+                      [disabled]="!assured() || !ibanOk() || blankIncomplete() || receiptsMissing() || uploading() > 0"
+                      (onClick)="requestCode()" />
             @if (blankIncomplete()) {
               <small class="avk-claim-muted">Zum Einreichen oben Veranstaltung und Beginn angeben.</small>
+            }
+            @if (receiptsMissing()) {
+              <small class="avk-claim-muted">Zum Einreichen oben bei „Belege“ die Belege hochladen.</small>
             }
           }
           @if (submitError()) {

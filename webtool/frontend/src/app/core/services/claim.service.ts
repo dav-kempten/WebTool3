@@ -9,6 +9,7 @@ import {
   ClaimHistory,
   ClaimProcess,
   ClaimDefaults,
+  ClaimReceipt,
   ClaimInput,
   ClaimKind,
   ClaimResult,
@@ -59,6 +60,23 @@ export class ClaimService {
           done?.();
         },
       });
+  }
+
+  /** Einen Beleg hochladen: Foto (JPG, PNG) oder PDF. */
+  uploadReceipt(file: Blob, filename: string, label: string): Observable<ClaimReceipt> {
+    const form = new FormData();
+    form.append('file', file, filename);
+    form.append('label', label);
+    return this.http.post<ClaimReceipt>('/api/frontend/claims/receipts/', form);
+  }
+
+  renameReceipt(id: number, label: string): Observable<ClaimReceipt> {
+    return this.http.patch<ClaimReceipt>(`/api/frontend/claims/receipts/${id}/`, { label });
+  }
+
+  /** Eingereichte Belege bleiben; das Backend löscht nur, was noch keine Abrechnung verwendet. */
+  deleteReceipt(id: number): Observable<void> {
+    return this.http.delete<void>(`/api/frontend/claims/receipts/${id}/`);
   }
 
   /** Schritt 1 des Einreichens: der Code geht an die hinterlegte Adresse. */

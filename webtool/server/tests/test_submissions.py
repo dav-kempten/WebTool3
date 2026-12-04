@@ -33,7 +33,7 @@ IBAN = 'DE02 1203 0000 0000 2020 51'
 def fake_pdf(monkeypatch):
     notes = []
 
-    def render(kind, data, info, submitted=None):
+    def render(kind, data, info, submitted=None, **kwargs):
         notes.append(submitted)
         return FAKE_PDF
     monkeypatch.setattr(claims, 'claim_pdf', render)

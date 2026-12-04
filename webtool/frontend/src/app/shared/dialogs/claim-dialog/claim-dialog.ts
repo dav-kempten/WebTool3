@@ -25,8 +25,12 @@ import {
   ClaimExpense,
   ClaimInput,
   ClaimKind,
+  ClaimReceipt,
   ClaimResult,
   ClaimSubmission,
+  CLAIM_PDF_ESTIMATE,
+  RECEIPT_LIMIT,
+  RECEIPT_SHRINK,
   inputFromDefaults,
   submissionStatus,
 } from '../../../models/claim';
@@ -163,6 +167,39 @@ export class ClaimDialog {
   readonly ibanMissing = computed(() => !(this.claim()?.iban ?? '').trim());
   readonly ibanOk = computed(() => !this.ibanInvalid() && !this.ibanMissing());
 
+  // --- Belege (server/receipts.py) ---
+
+  readonly receipts = signal<ClaimReceipt[]>([]);
+  /** Wie viele Dateien gerade hochgehen. */
+  readonly uploading = signal(0);
+  readonly receiptError = signal('');
+  /** Positionen, die nur mit Beleg gelten: Nacht über der Pauschale, Bahn/ÖPNV, Sonstiges. */
+  readonly needsReceipt = computed(() => {
+    const claim = this.claim();
+    return (
+      this.nightNeedsReceipt() ||
+      !!claim?.publicTransport ||
+      (claim?.expenses.some((e) => !!e.amount) ?? false)
+    );
+  });
+  /** Ohne Beleg geht dann nur das PDF zum Ausdrucken, nicht das Einreichen. */
+  readonly receiptsMissing = computed(() => this.needsReceipt() && this.receipts().length === 0);
+  /**
+   * Platz im PDF (höchstens 300 kB): die Abrechnung plus die Belege in bester
+   * Qualität. Darüber verkleinert das Backend die Belege, bis etwa 100 dpi.
+   */
+  readonly receiptSpace = computed(() => {
+    const used = CLAIM_PDF_ESTIMATE + this.receipts().reduce((sum, r) => sum + r.size, 0);
+    const shrunk = CLAIM_PDF_ESTIMATE + (used - CLAIM_PDF_ESTIMATE) * RECEIPT_SHRINK;
+    const state: 'ok' | 'shrink' | 'full' = used <= RECEIPT_LIMIT ? 'ok' : shrunk <= RECEIPT_LIMIT ? 'shrink' : 'full';
+    return {
+      kb: Math.round(used / 1000),
+      limitKb: RECEIPT_LIMIT / 1000,
+      percent: Math.min(100, Math.round((used / RECEIPT_LIMIT) * 100)),
+      state,
+    };
+  });
+
   constructor() {
     // Bei jedem Öffnen frisch aus den Daten der Veranstaltung vorbelegen.
     effect(() => {
@@ -199,6 +236,7 @@ export class ClaimDialog {
       next: (defaults) => {
         this.defaults.set(defaults);
         this.claim.set(inputFromDefaults(defaults));
+        this.receipts.set(defaults.receipts ?? []);
       },
       error: () => this.loadError.set(true),
     });
@@ -213,7 +251,11 @@ export class ClaimDialog {
     const next = structuredClone(current);
     change(next);
     this.claim.set(next);
-    // Der Code gehört zu den Angaben, mit denen er angefordert wurde.
+    this.invalidateCode();
+  }
+
+  /** Der Code gehört zu den Angaben, mit denen er angefordert wurde. */
+  private invalidateCode(): void {
     if (this.submitStep() === 'code') {
       this.resetSubmit();
       this.submitError.set('Die Angaben haben sich geändert. Bitte einen neuen Code anfordern.');
@@ -307,7 +349,64 @@ export class ClaimDialog {
       return;
     }
     this.downloading.set(true);
-    this.claims.download(this.kind(), this.eventId(), clean(claim), () => this.downloading.set(false));
+    this.claims.download(this.kind(), this.eventId(), this.payload(claim), () => this.downloading.set(false));
+  }
+
+  /** Die Angaben samt den Belegen, wie sie PDF und Einreichen brauchen. */
+  private payload(claim: ClaimInput): ClaimInput {
+    return { ...clean(claim), receipts: this.receipts().map((r) => r.id) };
+  }
+
+  // --- Belege ---
+
+  /** Fotos werden schon im Browser verkleinert: schneller hochgeladen, besonders vom Handy. */
+  async addReceipts(files: FileList | null, input?: HTMLInputElement): Promise<void> {
+    const list = Array.from(files ?? []);
+    if (input) {
+      input.value = '';
+    }
+    this.receiptError.set('');
+    for (const file of list) {
+      if (!/^(image\/(jpeg|png)|application\/pdf)$/.test(file.type) && !/\.(jpe?g|png|pdf)$/i.test(file.name)) {
+        this.receiptError.set(`${file.name}: Bitte ein Foto (JPG, PNG) oder ein PDF hochladen.`);
+        continue;
+      }
+      this.uploading.update((n) => n + 1);
+      const blob = await shrinkPhoto(file);
+      const label = file.name.replace(/\.[^.]+$/, '').slice(0, 80);
+      this.claims.uploadReceipt(blob, file.name, label).subscribe({
+        next: (receipt) => {
+          this.receipts.update((list) => [...list, receipt]);
+          this.uploading.update((n) => n - 1);
+          this.invalidateCode();
+        },
+        error: (error: HttpErrorResponse) => {
+          this.receiptError.set(`${file.name}: ${claimError(error, 'Der Beleg konnte nicht hochgeladen werden.')}`);
+          this.uploading.update((n) => n - 1);
+        },
+      });
+    }
+  }
+
+  renameReceipt(receipt: ClaimReceipt, label: string): void {
+    label = (label ?? '').trim();
+    if (label === receipt.label) {
+      return;
+    }
+    this.receipts.update((list) => list.map((r) => (r.id === receipt.id ? { ...r, label } : r)));
+    this.invalidateCode();
+    // Eingereichte Belege behalten ihre Beschreibung im Backend; im neuen PDF zählt die hier.
+    this.claims.renameReceipt(receipt.id, label).subscribe({ error: () => undefined });
+  }
+
+  removeReceipt(receipt: ClaimReceipt): void {
+    this.receipts.update((list) => list.filter((r) => r.id !== receipt.id));
+    this.invalidateCode();
+    this.claims.deleteReceipt(receipt.id).subscribe({ error: () => undefined });
+  }
+
+  kb(size: number): string {
+    return `${Math.max(1, Math.round(size / 1000))} kB`;
   }
 
   // --- Einreichen ---
@@ -338,6 +437,8 @@ export class ClaimDialog {
       !this.canSubmit() ||
       !this.ibanOk() ||
       this.blankIncomplete() ||
+      this.receiptsMissing() ||
+      this.uploading() > 0 ||
       this.submitStep() === 'requesting'
     ) {
       return;
@@ -347,7 +448,7 @@ export class ClaimDialog {
     }
     this.submitStep.set('requesting');
     this.submitError.set('');
-    this.claims.requestCode(this.kind(), this.eventId(), clean(claim)).subscribe({
+    this.claims.requestCode(this.kind(), this.eventId(), this.payload(claim)).subscribe({
       next: (sent) => {
         this.codeSent.set(sent);
         this.code.set('');
@@ -404,6 +505,37 @@ function clean(claim: ClaimInput): ClaimInput {
     bikeKm: claim.bikeKm ?? 0,
     passengerKm: claim.passengerKm ?? 0,
   };
+}
+
+/** Ein Foto auf höchstens 2000 px und als JPEG; PDFs und was sich nicht lesen lässt, bleiben, wie sie sind. */
+async function shrinkPhoto(file: File): Promise<Blob> {
+  const MAX = 2000;
+  if (!/^image\/(jpeg|png)$/.test(file.type) || typeof createImageBitmap !== 'function') {
+    return file;
+  }
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, MAX / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size < 1_500_000) {
+      bitmap.close();
+      return file;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const context = canvas.getContext('2d');
+    if (!context) {
+      return file;
+    }
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    return blob ?? file;
+  } catch {
+    return file;
+  }
 }
 
 function euro(value: string | undefined): string {
