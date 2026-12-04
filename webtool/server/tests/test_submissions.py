@@ -230,6 +230,15 @@ def test_trainers_see_their_own_the_office_sees_all(tour, fake_pdf):
     assert office.get(f'{CLAIMS}?instruction={tour.pk}').json() == []
 
 
+def test_mine_lists_only_ones_own_even_for_the_office(tour, fake_pdf):
+    own = submitted(tour)
+    submitted(tour, tour.team.get())
+
+    assert [s['id'] for s in client_for(tour.guide).get(f'{CLAIMS}?mine=1').json()] == [own]
+    office = client_for(make_guide('buero', is_staff=True))
+    assert office.get(f'{CLAIMS}?mine=1').json() == []
+
+
 def test_the_pdf_is_for_the_trainer_and_the_office(tour, fake_pdf):
     pk = submitted(tour)
     response = client_for(tour.guide).get(f'{CLAIMS}{pk}/pdf/')

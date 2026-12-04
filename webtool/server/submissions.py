@@ -493,7 +493,8 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """
     /api/frontend/claims/: Trainer sehen ihre eigenen eingereichten Abrechnungen,
     die Geschäftsstelle alle. Filter: ``?tour=<id>``, ``?instruction=<id>``,
-    ``?open=1`` (eingereicht und noch nicht ausgezahlt), ``?blank=1`` (Blanko-Formulare).
+    ``?open=1`` (eingereicht und noch nicht ausgezahlt), ``?blank=1`` (Blanko-Formulare),
+    ``?mine=1`` (nur die eigenen, auch für die Geschäftsstelle -- für "Abgerechnet" in den Listen).
     """
 
     permission_classes = (permissions.IsAuthenticated, )
@@ -520,6 +521,8 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             queryset = queryset.filter(blank=True)
         if params.get('open'):
             queryset = queryset.filter(status=ClaimSubmission.SUBMITTED, paid__isnull=True)
+        if params.get('mine'):
+            queryset = queryset.filter(guide__user=self.request.user)
         return queryset
 
     def get_object(self):

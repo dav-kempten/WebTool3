@@ -24,6 +24,8 @@ export enum StatesGroup {
   All,
   /** Exactly the "Fertig" state, i.e. handed in for review. */
   Ready,
+  /** Exactly "Durchgeführt" -- what is left to claim (Abrechnung). */
+  Done,
 }
 
 export function getStatesOfGroup(group: StatesGroup): States[] {
@@ -42,6 +44,8 @@ export function getStatesOfGroup(group: StatesGroup): States[] {
       return [States.FINISHED, States.CANCELED];
     case StatesGroup.Ready:
       return [States.READY];
+    case StatesGroup.Done:
+      return [States.FINISHED];
     case StatesGroup.All:
       return [
         States.WORKING,

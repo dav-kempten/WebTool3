@@ -230,6 +230,8 @@ export interface ClaimSubmissionFilter {
   blank?: boolean;
   /** Eingereicht und noch nicht ausgezahlt. */
   open?: boolean;
+  /** Nur die eigenen, auch für die Geschäftsstelle. */
+  mine?: boolean;
 }
 
 /** Wie weit eine eingereichte Fassung ist, in einem Wort. */

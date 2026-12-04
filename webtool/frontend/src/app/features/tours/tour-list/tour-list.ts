@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -13,12 +13,15 @@ import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
+import { TooltipModule } from 'primeng/tooltip';
 import { ConfirmationService } from 'primeng/api';
 
 import { ToursStore } from '../../../core/stores/tours.store';
 import { ValuesStore } from '../../../core/stores/values.store';
 import { NamesStore } from '../../../core/stores/names.store';
 import { AuthService } from '../../../core/services/auth.service';
+import { ClaimService } from '../../../core/services/claim.service';
+import { FeatureKey, FeatureService } from '../../../core/services/feature.service';
 import {
   States,
   StatesGroup,
@@ -28,6 +31,8 @@ import { TourSummary } from '../../../models/tour';
 import { toIsoDate } from '../../../shared/util/date';
 import { endNotBeforeStartValidator } from '../../../shared/util/validators';
 import { TourCreateDialog } from '../../../shared/dialogs/tour-create-dialog/tour-create-dialog';
+import { ClaimDialog } from '../../../shared/dialogs/claim-dialog/claim-dialog';
+import { claimableState, claimedEventIds } from '../../../shared/util/claim-list';
 
 interface TourRow extends TourSummary {
   stateName: string;
@@ -57,6 +62,8 @@ function leads(guideId: number | undefined, item: { guideId: number; teamIds?: n
     InputTextModule,
     IconFieldModule,
     InputIconModule,
+    TooltipModule,
+    ClaimDialog,
     TourCreateDialog,
   ],
   templateUrl: './tour-list.html',
@@ -71,6 +78,8 @@ export class TourList implements OnInit {
   private route = inject(ActivatedRoute);
   private fb = inject(FormBuilder);
   private confirm = inject(ConfirmationService);
+  private features = inject(FeatureService);
+  private claims = inject(ClaimService);
 
   readonly part = toSignal(this.route.fragment, { initialValue: null });
   readonly stateGroup = signal<StatesGroup>(StatesGroup.Active);
@@ -86,6 +95,7 @@ export class TourList implements OnInit {
     { label: 'Aktive Touren', value: StatesGroup.Active },
     { label: 'Alle Touren', value: StatesGroup.All },
     { label: 'Fertige Touren', value: StatesGroup.Ready },
+    { label: 'Durchgeführte Touren', value: StatesGroup.Done },
   ];
 
   private readonly permission = this.auth.permission;
@@ -140,7 +150,20 @@ export class TourList implements OnInit {
     endDate: this.fb.control<Date | null>(null, endNotBeforeStartValidator()),
   });
 
+  // --- Abrechnung (Beta-Schalter "claim") ---
+  readonly claimEnabled = computed(() => this.features.isEnabled(FeatureKey.claim));
+  /** Wozu der Nutzer selbst schon eine Abrechnung eingereicht hat. */
+  readonly claimed = signal<ReadonlySet<number>>(new Set());
+  readonly claimEventId = signal<number | null>(null);
+  readonly showClaim = signal(false);
+
   constructor() {
+    // Erst laden, wenn der Schalter an ist -- die Schalter kommen nach dem Login.
+    effect(() => {
+      if (this.claimEnabled()) {
+        untracked(() => this.loadClaimed());
+      }
+    });
     // The end-date validator reads the start date, so moving the start has to
     // re-run it — otherwise a newly created overlap would go unflagged.
     this.cloneForm.controls.startDate.valueChanges
@@ -181,6 +204,38 @@ export class TourList implements OnInit {
     if (this.canModify(tour)) {
       void this.router.navigate(['/tours', tour.id]);
     }
+  }
+
+  /**
+   * Abrechnen dürfen Leitung, Team und Geschäftsstelle, sobald der Termin
+   * durchgeführt oder verschoben ist; das Backend prüft dasselbe noch einmal.
+   */
+  canClaim(item: TourSummary): boolean {
+    return (
+      this.claimEnabled() &&
+      claimableState(item.stateId) &&
+      (this.auth.isOfficeOrAbove() || leads(this.permission().guideId, item))
+    );
+  }
+
+  openClaim(item: TourSummary): void {
+    this.claimEventId.set(item.id);
+    this.showClaim.set(true);
+  }
+
+  /** Nach dem Schließen neu laden: vielleicht wurde gerade eingereicht. */
+  claimVisibleChange(visible: boolean): void {
+    this.showClaim.set(visible);
+    if (!visible) {
+      this.loadClaimed();
+    }
+  }
+
+  private loadClaimed(): void {
+    this.claims.submissions({ mine: true }).subscribe({
+      next: (list) => this.claimed.set(claimedEventIds(list, 'tour')),
+      error: () => this.claimed.set(new Set()),
+    });
   }
 
   openClone(tour: TourSummary): void {

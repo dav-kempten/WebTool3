@@ -79,6 +79,27 @@
             @if (canModify(row)) {
               <p-button label="Klonen" size="small" severity="info" (onClick)="openClone(row)" />
             }
+            @if (canClaim(row)) {
+              @if (claimed().has(row.id)) {
+                <p-button
+                  label="Abgerechnet"
+                  icon="pi pi-check"
+                  size="small"
+                  severity="success"
+                  pTooltip="Eingereicht – öffnen, um die Abrechnung anzusehen oder zu korrigieren"
+                  (onClick)="openClaim(row)"
+                />
+              } @else {
+                <p-button
+                  label="Abrechnung"
+                  icon="pi pi-calculator"
+                  size="small"
+                  severity="secondary"
+                  pTooltip="Erstellt die Abrechnung nach dem Abrechnungsleitfaden – als PDF oder zum Einreichen"
+                  (onClick)="openClaim(row)"
+                />
+              }
+            }
             @if (canDelete(row)) {
               <p-button label="Löschen" size="small" severity="danger" (onClick)="confirmDelete(row)" />
             }
@@ -94,6 +115,16 @@
 </section>
 
 <avk-instruction-create-dialog [(visible)]="showCreate" />
+
+<!-- Abrechnung -->
+@if (claimEventId(); as claimId) {
+  <avk-claim-dialog
+    kind="instructions"
+    [eventId]="claimId"
+    [visible]="showClaim()"
+    (visibleChange)="claimVisibleChange($event)"
+  />
+}
 
 <p-dialog
   header="Kurs klonen"

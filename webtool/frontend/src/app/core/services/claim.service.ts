@@ -81,6 +81,9 @@ export class ClaimService {
     if (filter.open) {
       params = params.set('open', 1);
     }
+    if (filter.mine) {
+      params = params.set('mine', 1);
+    }
     return this.http.get<ClaimSubmission[]>('/api/frontend/claims/', { params });
   }
 
