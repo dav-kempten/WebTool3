@@ -124,7 +124,7 @@
             @if (ibanInvalid()) {
               <small class="avk-claim-error">Die IBAN stimmt nicht (Länge oder Prüfziffer).</small>
             } @else if (ibanMissing()) {
-              <small class="avk-claim-muted">Pflichtfeld – ohne IBAN kein PDF und kein Einreichen.</small>
+              <small class="avk-claim-muted">Pflichtfeld – ohne IBAN kein Einreichen.</small>
             }
           </label>
           <label class="avk-claim-field">
@@ -298,8 +298,7 @@
         }
         @if (receiptsMissing()) {
           <p class="avk-claim-warn-text">
-            ⚠ Für die Positionen mit Beleg bitte die Belege hochladen – sonst geht nur „PDF erstellen“ zum Ausdrucken
-            mit beigelegten Originalen.
+            ⚠ Für die Positionen mit Beleg bitte die Belege hochladen – ohne sie geht das Einreichen nicht.
           </p>
         }
       </section>
@@ -360,7 +359,7 @@
             </div>
           } @else {
             <p class="avk-claim-muted">
-              Statt auszudrucken und zu unterschreiben: Wir schicken dir einen Code an deine in der
+              Wir schicken dir einen Code an deine in der
               Mitgliederverwaltung hinterlegte E-Mail-Adresse. Mit dem Code reichst du verbindlich ein; die
               Abrechnung geht als PDF an die Geschäftsstelle und an dich. Für eine Korrektur reichst du einfach
               noch einmal ein, die neue Fassung ersetzt dann die alte.
@@ -411,8 +410,11 @@
         <small class="avk-claim-muted">Sätze nach {{ d.rates.leitfaden }}.</small>
         <span class="avk-claim-spacer"></span>
         <p-button label="Schließen" severity="secondary" (onClick)="visible.set(false)" />
-        <p-button label="PDF erstellen" icon="pi pi-file-pdf" [loading]="downloading()" [disabled]="!ibanOk()" (onClick)="download()"
-                  [pTooltip]="ibanInvalid() ? 'Bitte zuerst die IBAN korrigieren' : ibanMissing() ? 'Bitte zuerst die IBAN angeben' : ''" />
+        <!-- Trainer reichen ein und bekommen das PDF per Mail; nur die Geschäftsstelle erstellt es direkt, für andere. -->
+        @if (isOfficeUser()) {
+          <p-button label="PDF erstellen" icon="pi pi-file-pdf" [loading]="downloading()" [disabled]="!ibanOk()" (onClick)="download()"
+                    [pTooltip]="ibanInvalid() ? 'Bitte zuerst die IBAN korrigieren' : ibanMissing() ? 'Bitte zuerst die IBAN angeben' : ''" />
+        }
       </div>
     </div>
   }

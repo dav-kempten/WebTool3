@@ -253,7 +253,7 @@ describe('ClaimDialog', () => {
   });
 
   it('checks the IBAN, tidies a valid one and blocks the PDF for an invalid one', () => {
-    const { dialog, downloads, previews, fixture } = setup();
+    const { dialog, downloads, previews, fixture } = setup(true);
     dialog.patch({ iban: 'DE02 1203 0000 0000 2020 52' });
     expect(dialog.ibanInvalid()).toBe(true);
     dialog.download();
@@ -273,7 +273,8 @@ describe('ClaimDialog', () => {
   });
 
   it('groups the IBAN while typing and wants it for the PDF and the code', () => {
-    const { dialog, downloads, codeRequests } = setup();
+    // Die Geschäftsstelle, die selbst die Tour geleitet hat: PDF und Einreichen.
+    const { dialog, downloads, codeRequests } = setup(true);
     expect(dialog.ibanMissing()).toBe(true);
     dialog.download();
     dialog.assured.set(true);
@@ -330,9 +331,9 @@ describe('ClaimDialog', () => {
     dialog.requestCode();
     expect(codeRequests).toHaveLength(0);
 
-    // Zum Ausdrucken geht es auch ohne.
+    // Trainer erstellen kein PDF: sie bekommen es nach dem Einreichen per Mail.
     dialog.download();
-    expect(downloads[0].receipts).toEqual([]);
+    expect(downloads).toHaveLength(0);
 
     await dialog.addReceipts([new File(['x'], 'ticket.jpg', { type: 'image/jpeg' })] as unknown as FileList);
     expect(dialog.receipts().map((r) => r.label)).toEqual(['ticket']);

@@ -422,6 +422,10 @@ def rates():
     )
 
 
+# Trainer reichen ein und bekommen das PDF per Mail; das PDF direkt erstellt nur die
+# Geschäftsstelle, etwa für jemanden ohne Zugang zum WebTool.
+PDF_FOR_OFFICE = 'Das PDF bekommst du nach dem Einreichen per Mail.'
+
 NOT_CLAIMABLE = 'Abrechnen geht erst, wenn die Veranstaltung auf „Durchgeführt“ oder „Verschoben“ steht.'
 
 
@@ -568,7 +572,7 @@ def needs_receipt(data):
 NIGHT_RECEIPT_NOTE = (f'Übernachtungskosten über {euro_text(NIGHT_FLAT)}: Der Beleg muss unbedingt '
                       'hochgeladen bzw. beigefügt werden.')
 MISSING_RECEIPTS = {'receipts': ['Für Übernachtung über der Pauschale, Bahn/ÖPNV und Sonstiges bitte die Belege '
-                                 'hochladen. Ohne Belege geht nur das PDF zum Ausdrucken.']}
+                                 'hochladen.']}
 
 
 def value_or_blank(value):
@@ -737,6 +741,8 @@ def respond(request, activity, kind):
     if getattr(request.accepted_renderer, 'format', None) != 'pdf':
         return Response(claim_json(compute(dict(data, kind=kind))))
 
+    if not request.user.is_staff:
+        return JsonResponse({'detail': PDF_FOR_OFFICE}, status=403)
     if missing_iban(data):
         return missing_iban(data)
     try:

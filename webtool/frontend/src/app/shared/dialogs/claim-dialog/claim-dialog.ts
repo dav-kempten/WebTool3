@@ -40,10 +40,11 @@ import { formatIban, isValidIban } from '../../util/iban';
  * Abrechnung einer Tour oder eines Kurses, im Aufbau des Formulars der
  * Sektion. Der Dialog übernimmt die Daten der Veranstaltung, lässt sie
  * korrigieren (Stunden, km, Übernachtungen, Belege …), zeigt laufend die
- * Berechnung nach dem Abrechnungsleitfaden und erzeugt das PDF zum
- * Unterschreiben -- oder reicht die Abrechnung ein: bestätigt mit einem Code
- * an die hinterlegte E-Mail-Adresse (server/submissions.py). Gespeichert wird
- * erst beim Einreichen.
+ * Berechnung nach dem Abrechnungsleitfaden und reicht die Abrechnung ein:
+ * bestätigt mit einem Code an die hinterlegte E-Mail-Adresse
+ * (server/submissions.py). Gespeichert wird
+ * erst beim Einreichen; das PDF kommt dann per Mail. Direkt als PDF erstellt
+ * es nur die Geschäftsstelle, für andere.
  */
 @Component({
   selector: 'avk-claim-dialog',
@@ -182,7 +183,7 @@ export class ClaimDialog {
       (claim?.expenses.some((e) => !!e.amount) ?? false)
     );
   });
-  /** Ohne Beleg geht dann nur das PDF zum Ausdrucken, nicht das Einreichen. */
+  /** Ohne Beleg geht dann das Einreichen nicht. */
   readonly receiptsMissing = computed(() => this.needsReceipt() && this.receipts().length === 0);
   /**
    * Platz im PDF (höchstens 300 kB): die Abrechnung plus die Belege in bester
@@ -345,7 +346,7 @@ export class ClaimDialog {
 
   download(): void {
     const claim = this.claim();
-    if (!claim || this.downloading() || !this.ibanOk()) {
+    if (!claim || this.downloading() || !this.ibanOk() || !this.isOfficeUser()) {
       return;
     }
     this.downloading.set(true);

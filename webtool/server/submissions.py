@@ -282,6 +282,8 @@ def blank_respond(request):
     if getattr(request.accepted_renderer, 'format', None) != 'pdf':
         return Response(claims.claim_json(claims.compute(dict(data, kind=kind))))
 
+    if not request.user.is_staff:
+        return JsonResponse({'detail': claims.PDF_FOR_OFFICE}, status=403)
     if claims.missing_iban(data):
         return claims.missing_iban(data)
     try:

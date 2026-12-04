@@ -334,7 +334,7 @@ def test_pdf_source_prints_a_given_iban_instead_of_the_blank(course):
 def test_claim_endpoint_returns_a_pdf(course):
     body = {'trainerId': course.guide.pk, 'level': 4, 'iban': 'DE02 1203 0000 0000 2020 51',
             'days': [{'date': f'{NEXT}-03-14', 'hours': '2.5'}]}
-    response = client_for(course.guide).post(
+    response = client_for(make_guide('buero', is_staff=True)).post(
         f'/api/frontend/instructions/{course.pk}/claim/', body, format='json', HTTP_ACCEPT='application/pdf',
     )
     assert response.status_code == 200
@@ -364,10 +364,23 @@ def test_claims_once_done_or_moved(course, state_name):
     assert client_for(course.guide).get(f'/api/frontend/instructions/{course.pk}/claim/').status_code == 200
 
 
+def test_trainers_get_the_pdf_by_mail_only(course):
+    """Das PDF direkt erstellt nur die Geschäftsstelle; Trainer reichen ein."""
+    body = {'trainerId': course.guide.pk, 'level': 4, 'iban': 'DE02 1203 0000 0000 2020 51'}
+    url = f'/api/frontend/instructions/{course.pk}/claim/'
+    response = client_for(course.guide).post(url, body, format='json', HTTP_ACCEPT='application/pdf')
+    assert response.status_code == 403
+    assert 'per Mail' in response.json()['detail']
+    response = client_for(course.guide).post('/api/frontend/claims/blank/', body, format='json',
+                                             HTTP_ACCEPT='application/pdf')
+    assert response.status_code == 403
+
+
 def test_no_pdf_without_an_iban(course):
     body = {'trainerId': course.guide.pk, 'level': 4, 'iban': ' '}
     url = f'/api/frontend/instructions/{course.pk}/claim/'
-    response = client_for(course.guide).post(url, body, format='json', HTTP_ACCEPT='application/pdf')
+    office = client_for(make_guide('buero', is_staff=True))
+    response = office.post(url, body, format='json', HTTP_ACCEPT='application/pdf')
     assert response.status_code == 400
     assert response.json()['iban'] == ['Bitte die IBAN angeben.']
     # Die Vorschau rechnet auch ohne.
