@@ -114,6 +114,8 @@ export class SessionDetail {
   );
   /** Termine einer Jugendgruppe sind immer Jugendtermine — das Häkchen steht fest. */
   readonly youthGroup = computed(() => this.collective()?.youth ?? false);
+  /** "Gruppe on Tour" ticked — only then is the opening date asked for. */
+  readonly groupOnTour = signal(false);
 
   /** Field labels from the most recent failed save, for an inline hint next to the auto-save status. */
   readonly saveErrorSummary = computed(() =>
@@ -286,6 +288,8 @@ export class SessionDetail {
       collectiveId: [session.collectiveId],
       ladiesOnly: [session.ladiesOnly],
       youth: [session.youth || this.youthGroup()],
+      groupOnTour: [session.groupOnTour ?? false],
+      openFrom: [fromIsoDate(session.openFrom)],
       categoryIds: [session.categoryIds],
       miscCategory: [session.miscCategory],
       equipmentIds: [session.equipmentIds],
@@ -295,9 +299,16 @@ export class SessionDetail {
       stateId: [session.stateId],
     });
     this.savedStateId.set(session.stateId);
+    this.groupOnTour.set(session.groupOnTour ?? false);
 
     group.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((value) => {
-      this.sessions.updateLocal(session.id, value as Partial<Session>);
+      this.groupOnTour.set(!!value.groupOnTour);
+      // The date picker works with Date, the entity (and the API) with ISO strings.
+      const { openFrom, ...rest } = value;
+      this.sessions.updateLocal(session.id, {
+        ...(rest as Partial<Session>),
+        ...(openFrom !== undefined ? { openFrom: toIsoDate(openFrom) } : {}),
+      });
     });
 
     this.form.set(group);

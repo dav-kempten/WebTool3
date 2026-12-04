@@ -65,6 +65,8 @@ class SessionSerializer(InternalFieldsMixin, serializers.ModelSerializer):
     # Bei Terminen einer Jugendgruppe setzt Session.save die Markierung ohnehin.
     # Ohne Default: fehlt das Feld (älteres Frontend), bleibt der Wert stehen.
     youth = serializers.BooleanField(required=False)
+    groupOnTour = serializers.BooleanField(source='group_on_tour', required=False)
+    openFrom = serializers.DateField(source='open_from', required=False, allow_null=True)
     categoryIds = serializers.PrimaryKeyRelatedField(
         source='categories', many=True, default=[], queryset=Category.objects.all()
     )
@@ -91,7 +93,7 @@ class SessionSerializer(InternalFieldsMixin, serializers.ModelSerializer):
             'collectiveId',
             'session',
             'ladiesOnly',
-            'youth',
+            'youth', 'groupOnTour', 'openFrom',
             'categoryIds', 'miscCategory',
             'equipmentIds', 'miscEquipment',
             'message', 'comment',
@@ -167,6 +169,8 @@ class SessionSerializer(InternalFieldsMixin, serializers.ModelSerializer):
             update_event(session, session_data, self.context)
         instance.ladies_only = validated_data.get('ladies_only', instance.ladies_only)
         instance.youth = validated_data.get('youth', instance.youth)
+        instance.group_on_tour = validated_data.get('group_on_tour', instance.group_on_tour)
+        instance.open_from = validated_data.get('open_from', instance.open_from)
         categories = validated_data.get('categories')
         if categories is not None:
             instance.categories.set(categories)

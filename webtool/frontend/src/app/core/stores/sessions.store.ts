@@ -71,6 +71,8 @@ export const SessionsStore = signalStore(
       delete flat['id'];
       delete flat['reference'];
       flat['stateId'] = 1;
+      // Das Öffnungsdatum gehört zum alten Termin; der Haken "Gruppe on Tour" bleibt.
+      flat['openFrom'] = null;
       return { ...flat, session };
     }
 

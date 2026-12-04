@@ -71,7 +71,26 @@
             <p-checkbox formControlName="youth" [binary]="true" inputId="youthCheckbox" [readonly]="youthGroup()" />
             <label for="youthCheckbox">Jugend</label>
           </div>
+          <div class="avk-checkbox-item" pTooltip="Der Termin öffnet sich ab einem Datum auch für Teilnehmende außerhalb der Gruppe">
+            <p-checkbox formControlName="groupOnTour" [binary]="true" inputId="groupOnTourCheckbox" />
+            <label for="groupOnTourCheckbox">Gruppe on Tour</label>
+          </div>
         </div>
+        @if (groupOnTour()) {
+          <div class="avk-grid-3" style="margin-top: 1rem">
+            <div class="avk-field">
+              <label for="openFromInput">Offen ab</label>
+              <p-datepicker
+                formControlName="openFrom"
+                inputId="openFromInput"
+                dateFormat="dd.mm.yy"
+                appendTo="body"
+                [showClear]="true"
+                pTooltip="Ab diesem Tag können sich auch andere anschließen. Die Homepage zeigt den Hinweis erst, wenn ein Datum eingetragen ist."
+              />
+            </div>
+          </div>
+        }
       </p-card>
 
       <p-card subheader="Termin">

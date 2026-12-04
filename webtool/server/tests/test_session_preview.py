@@ -51,3 +51,34 @@ def test_preview_needs_a_login(session):
 
     response = APIClient(HTTP_HOST='localhost').get('/api/frontend/sessions/{}/preview/'.format(session.pk))
     assert response.status_code in (401, 403)
+
+
+# --- Gruppe on Tour ---------------------------------------------------------
+
+def preview_text(api, session):
+    return api.get('/api/frontend/sessions/{}/preview/'.format(session.pk)).json()['description']
+
+
+def put_session(api, session, **changes):
+    body = api.get('/api/frontend/sessions/{}/'.format(session.pk)).json()
+    body.update(changes)
+    response = api.put('/api/frontend/sessions/{}/'.format(session.pk), body, format='json')
+    assert response.status_code == 200, response.content
+
+
+def test_group_on_tour_with_a_date_shows_the_notice(api, session):
+    put_session(api, session, groupOnTour=True, openFrom=day(NEXT, '02-01'))
+    text = preview_text(api, session)
+    assert '<strong>Gruppe on Tour:</strong>' in text
+    assert 'Ab dem 1. Februar {}'.format(NEXT) in text
+
+
+@pytest.mark.parametrize('changes', [
+    dict(groupOnTour=True, openFrom=None),       # Haken ohne Datum
+    dict(groupOnTour=False, openFrom='{}-02-01'),  # Datum ohne Haken
+])
+def test_without_both_there_is_no_notice(api, session, changes):
+    if changes['openFrom']:
+        changes['openFrom'] = changes['openFrom'].format(NEXT)
+    put_session(api, session, **changes)
+    assert 'Gruppe on Tour' not in preview_text(api, session)

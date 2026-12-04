@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import io
 from django.db import models
+from django.template.defaultfilters import date
 
 from .event import Event
 from .guide import Guide
@@ -113,6 +114,21 @@ class Session(TimeMixin, GuidedEventMixin, RequirementMixin, EquipmentMixin, Sta
         default=False,
     )
 
+    # "Gruppe on Tour": der Termin öffnet sich ab `open_from` auch für
+    # Teilnehmende außerhalb der Gruppe. Die Homepage nennt das nur, wenn
+    # beides gesetzt ist, siehe `open_notice`.
+    group_on_tour = models.BooleanField(
+        'Gruppe on Tour',
+        default=False,
+        help_text="Der Termin steht auch Teilnehmenden außerhalb der Gruppe offen",
+    )
+
+    open_from = models.DateField(
+        'Offen ab',
+        blank=True, null=True,
+        help_text="Ab wann sich auch andere Teilnehmende anschließen können (nur mit „Gruppe on Tour“)",
+    )
+
     youth = models.BooleanField(
         'Jugend',
         db_index=True,
@@ -190,7 +206,18 @@ class Session(TimeMixin, GuidedEventMixin, RequirementMixin, EquipmentMixin, Sta
         if guides:
             output.write('<p><strong>Organisation:</strong> {}</p>'.format(homepage.text(guides)))
 
+        notice = self.open_notice()
+        if notice:
+            output.write('<p><strong>Gruppe on Tour:</strong> {}</p>'.format(homepage.text(notice)))
+
         return output.getvalue()
+
+    def open_notice(self):
+        """Der Hinweis "Gruppe on Tour" für die Homepage -- leer, solange Haken oder Datum fehlen."""
+        if not (self.group_on_tour and self.open_from):
+            return ''
+        return 'Ab dem {} steht dieser Termin auch Teilnehmenden außerhalb der Gruppe offen.'.format(
+            date(self.open_from, 'j. F Y'))
 
     class Meta:
         get_latest_by = "updated"
