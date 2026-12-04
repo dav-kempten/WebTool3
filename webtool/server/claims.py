@@ -398,6 +398,15 @@ def trainers_of(activity):
 EVENT_FIELD = {'tour': 'tour', 'course': 'instruction', 'session': 'session'}
 
 
+#: Gruppen, deren Termine nicht abgerechnet werden: Events (EVT) richtet die Geschäftsstelle aus.
+NO_CLAIM_COLLECTIVES = ('EVT',)
+
+
+def claimable_sessions(queryset):
+    """Gruppentermine, die abgerechnet werden können -- ohne die Events."""
+    return queryset.exclude(collective__category__code__in=NO_CLAIM_COLLECTIVES)
+
+
 def event_of(activity, kind):
     return getattr(activity, EVENT_FIELD[kind])
 

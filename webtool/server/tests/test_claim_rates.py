@@ -76,20 +76,24 @@ def test_the_office_keeps_the_rates_in_the_admin():
 
 # --- Gruppentermine ------------------------------------------------------------------
 
-@pytest.fixture
-def group_date(api, seeded):
-    group = make_collective(seeded, 'GRE', make_guide('gruppenleitung'))
+def done_session(api, seeded, code):
+    group = make_collective(seeded, code, make_guide(f'gruppenleitung-{code}'))
     response = post_session(api, group)
     assert response.status_code == 201, response.content
     session = Session.objects.get(pk=response.json()['id'])
     event = session.session
     event.start_time, event.end_time = datetime.time(18), datetime.time(21)
     event.save()
-    session.guide = make_guide('leiter')
+    session.guide = make_guide(f'leiter-{code}')
     session.state = state('Durchgeführt')
     session.save()
-    session.team.add(make_guide('helfer'))
+    session.team.add(make_guide(f'helfer-{code}'))
     return session
+
+
+@pytest.fixture
+def group_date(api, seeded):
+    return done_session(api, seeded, 'GRE')
 
 
 def claim_url(session):
@@ -165,3 +169,11 @@ def test_the_blank_form_knows_group_dates(tour):
     assert response.status_code == 200, response.content
     assert response.json()['total'] == '25.00'
     assert response.json()['compensation'][0]['label'] == 'Gruppentermin bis 6 Std.'
+
+
+def test_events_are_not_claimed(api, seeded):
+    event = done_session(api, seeded, 'EVT')
+    client = client_for(event.guide)
+    assert client.get(claim_url(event)).status_code == 404
+    assert client.post(f'{claim_url(event)}submit/', {}, format='json').status_code == 404
+    assert client.get(f'{CLAIMS}mine/').json()['pending'] == []

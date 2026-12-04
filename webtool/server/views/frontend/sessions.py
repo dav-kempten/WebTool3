@@ -152,11 +152,12 @@ class SessionViewSet(mixins.CreateModelMixin, viewsets.GenericViewSet):
     def claimed_session(self):
         """
         Der Gruppentermin für die Abrechnung. Anders als Liste und Detail auch
-        durchgeführte Termine -- gerade die werden abgerechnet. Wer abrechnen
-        darf, prüfen claims.respond und submissions.request_code.
+        durchgeführte Termine -- gerade die werden abgerechnet. Events (EVT)
+        werden nicht abgerechnet. Wer abrechnen darf, prüfen claims.respond
+        und submissions.request_code.
         """
         try:
-            return Session.objects.filter(
+            return claims.claimable_sessions(Session.objects).filter(
                 deprecated=False, session__season__in=Season.visible('frontend'),
             ).select_related('session', 'state', 'guide').get(pk=int(self.kwargs['pk']))
         except (Session.DoesNotExist, ValueError):

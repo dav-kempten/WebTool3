@@ -506,8 +506,8 @@ def send_submitted(submission, previous):
 
 def trainer_overview(user):
     """
-    Was für den Trainer offen ist: durchgeführte oder verschobene Touren und
-    Kurse, die er leitet oder im Team begleitet und noch nicht abgerechnet hat,
+    Was für den Trainer offen ist: durchgeführte oder verschobene Touren,
+    Kurse und Gruppentermine (ohne Events), die er leitet oder im Team begleitet und noch nicht abgerechnet hat,
     aus der letzten, dieser und der nächsten Saison; dazu seine eingereichten
     Abrechnungen, die noch nicht ausgezahlt sind (die neueste Fassung je Vorgang).
     """
@@ -525,7 +525,10 @@ def trainer_overview(user):
         activities = model.objects.filter(
             Q(guide=guide) | Q(team=guide), Q(state__done=True) | Q(state__moved=True),
             deprecated=False, **{f'{field}__season__in': Season.visible('frontend')},
-        ).exclude(pk__in=claimed.exclude(**{f'{field}': None}).values(f'{field}_id'))             .select_related(field, 'state').distinct()
+        ).exclude(pk__in=claimed.exclude(**{f'{field}': None}).values(f'{field}_id')) \
+            .select_related(field, 'state').distinct()
+        if model is Session:
+            activities = claims.claimable_sessions(activities)
         for activity in activities:
             event = event_of(activity, kind)
             pending.append(dict(id=activity.pk, kind=kind, reference=str(event.reference), title=event.title,
