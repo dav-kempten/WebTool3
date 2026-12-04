@@ -84,6 +84,17 @@
           </div>
         </p-card>
       </button>
+      <button type="button" class="avk-tile avk-tile-action" (click)="showClimbingClaim.set(true)">
+        <p-card>
+          <div class="avk-tile-body">
+            <i class="pi pi-calculator"></i>
+            <div>
+              <h2>Abrechnung Kletterschule</h2>
+              <p>Honorar für Kurse der Kletterschule nach Preisliste.</p>
+            </div>
+          </div>
+        </p-card>
+      </button>
     }
   </div>
 
@@ -158,4 +169,5 @@
 }
 @if (canBlankClaim()) {
   <avk-claim-dialog kind="blank" [eventId]="0" [(visible)]="showBlankClaim" />
+  <avk-claim-dialog kind="climbing" [eventId]="0" [(visible)]="showClimbingClaim" />
 }

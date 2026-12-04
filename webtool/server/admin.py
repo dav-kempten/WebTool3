@@ -8,7 +8,7 @@ from server.models.tour import Tour
 from server.models.requirement import Requirement
 from server.models.equipment import Equipment
 from server.models.calendar import Calendar, Anniversary, Vacation
-from server.models.claim import ClaimRates
+from server.models.claim import ClaimRates, ClimbingPrice, ClimbingPrices
 from server.user_admin import UserAdmin
 from server.event_admin import InstructionAdmin, TourAdmin
 from server.inlines import RoleInline
@@ -124,3 +124,27 @@ class ClaimRatesAdmin(admin.ModelAdmin):
 
 
 admin.site.register(ClaimRates, ClaimRatesAdmin)
+
+
+# Abrechnung Kletterschule: die Preisliste, ein Stand je "gültig ab" (server/climbing.py).
+class ClimbingPriceInline(admin.TabularInline):
+    model = ClimbingPrice
+    fields = ('order', 'label', 'amount', 'unit', 'requirement')
+    extra = 1
+
+
+class ClimbingPricesAdmin(admin.ModelAdmin):
+    list_display = ('valid_from', 'name')
+    fields = ('valid_from', 'name')
+    inlines = (ClimbingPriceInline, )
+    save_as = True
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        form.base_fields['valid_from'].help_text = (
+            'Gilt für Kurse ab diesem Tag. Für neue Preise bitte einen neuen Stand anlegen („Sichern als neu“ '
+            'übernimmt die Posten) statt diesen zu ändern – so bleiben frühere Abrechnungen nachvollziehbar.')
+        return form
+
+
+admin.site.register(ClimbingPrices, ClimbingPricesAdmin)

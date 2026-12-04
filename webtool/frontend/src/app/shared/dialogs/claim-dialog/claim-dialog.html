@@ -1,5 +1,5 @@
 <p-dialog
-  header="Abrechnung"
+  [header]="title()"
   [modal]="true"
   [visible]="visible()"
   (visibleChange)="visible.set($event)"
@@ -40,7 +40,43 @@
           </div>
         </div>
       }
-      @if (isBlank()) {
+      @if (isClimbing()) {
+        <p class="avk-claim-muted">
+          Abrechnung für Kurse der Kletterschule, Honorar nach der Preisliste. Gespeichert wird erst beim Einreichen.
+        </p>
+
+        <section>
+          <h3>Kurs</h3>
+          <div class="avk-claim-grid">
+            <label class="avk-claim-field">
+              <span>Buchungscode Kurs</span>
+              <input pInputText pSize="small" maxlength="20" [ngModel]="c.eventReference"
+                     (ngModelChange)="patch({ eventReference: $event })" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Datum Kurs *</span>
+              <input pInputText pSize="small" type="date" [ngModel]="c.eventBegin"
+                     (ngModelChange)="patch({ eventBegin: $event || null })" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Teilnehmer*innen</span>
+              <p-inputnumber [ngModel]="c.participants" (ngModelChange)="patch({ participants: $event })" [min]="0" [max]="999" size="small" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Leiter*innen</span>
+              <p-inputnumber [ngModel]="c.leaders" (ngModelChange)="patch({ leaders: $event ?? 1 })"
+                             [min]="1" [max]="30" size="small" />
+            </label>
+            @if (replaceOptions().length > 1) {
+              <label class="avk-claim-field avk-claim-span2">
+                <span>Korrektur?</span>
+                <p-select [options]="replaceOptions()" optionLabel="label" optionValue="value" [ngModel]="c.replaces"
+                          (ngModelChange)="chooseReplaces($event)" appendTo="body" size="small" />
+              </label>
+            }
+          </div>
+        </section>
+      } @else if (isBlank()) {
         <p class="avk-claim-muted">
           Blanko-Formular für eine Veranstaltung, die nicht im WebTool steht. Gespeichert wird erst beim Einreichen.
         </p>
@@ -150,6 +186,46 @@
         </div>
       </section>
 
+      @if (isClimbing()) {
+        <!-- Kletterschule: Honorar nach der Preisliste -->
+        <section>
+          <h3>Aufwandsentschädigung / Honorar <span class="avk-claim-muted">Kurs ankreuzen bzw. Stunden oder Tage eintragen</span></h3>
+          <ul class="avk-claim-prices">
+            @for (row of climbingRows(); track row.price.label) {
+              <li [class.avk-claim-chosen]="(row.entry?.quantity ?? 0) > 0">
+                <span class="avk-claim-price-label">
+                  {{ row.price.label }}{{ requirementMarks().get(row.price.requirement) ?? '' }}
+                </span>
+                <span class="avk-claim-muted avk-claim-price-rate">{{ euro(row.price.amount) }}{{ unitText(row.price) }}</span>
+                @if (row.price.unit === 'flat') {
+                  <p-checkbox [binary]="true" [ngModel]="(row.entry?.quantity ?? 0) > 0"
+                              (ngModelChange)="setItem(row.price.label, $event ? 1 : 0)" [ariaLabel]="row.price.label" />
+                } @else {
+                  <p-inputnumber [ngModel]="row.entry?.quantity || null" (ngModelChange)="setItem(row.price.label, $event)"
+                                 [min]="0" [max]="500" [maxFractionDigits]="2"
+                                 [suffix]="row.price.unit === 'hour' ? ' Std.' : ' Tage'" size="small"
+                                 [ariaLabel]="row.price.label" />
+                }
+                <input pInputText pSize="small" maxlength="200" class="avk-claim-grow" [ngModel]="row.entry?.note ?? ''"
+                       (change)="setItemNote(row, $any($event.target).value)" placeholder="Bemerkung" aria-label="Bemerkung" />
+                <span class="avk-claim-amount">{{ itemAmount(row.price, row.entry) }}</span>
+              </li>
+            }
+          </ul>
+          @if (requirementMarks().size) {
+            <p class="avk-claim-muted">
+              @for (mark of requirementMarks(); track mark[0]) {
+                <span class="avk-claim-footnote">{{ mark[1] }}) {{ mark[0] }}</span>
+              }
+            </p>
+          }
+          @if (unknownItems().length) {
+            <p class="avk-claim-warn-text">
+              ⚠ Nicht in der Preisliste vom Kurstag: {{ unknownItems().join(', ') }}. Bitte neu auswählen.
+            </p>
+          }
+        </section>
+      } @else {
       <!-- Aufwandsentschädigung -->
       <section>
         <h3>
@@ -252,10 +328,11 @@
           </label>
         </div>
       </section>
+      }
 
       <!-- Sonstiges -->
       <section>
-        <h3>Sonstiges <span class="avk-claim-muted">nur mit Beleg – z. B. Lift (Saisonkarte 80 % Tageskarte), Parken, Maut, Vignette 50 %</span></h3>
+        <h3>Sonstiges <span class="avk-claim-muted">{{ isClimbing() ? 'nur mit Originalbelegen' : 'nur mit Beleg – z. B. Lift (Saisonkarte 80 % Tageskarte), Parken, Maut, Vignette 50 %' }}</span></h3>
         <div class="avk-claim-days">
           @for (expense of c.expenses; track $index; let i = $index) {
             <div class="avk-claim-day">
@@ -272,7 +349,7 @@
 
       <!-- Belege: kommen hinter die Abrechnung ins PDF, zusammen höchstens 300 kB -->
       <section class="avk-claim-receipts">
-        <h3>Belege <span class="avk-claim-muted">Foto (JPG, PNG) oder PDF – für Übernachtung über der Pauschale, Bahn/ÖPNV und Sonstiges</span></h3>
+        <h3>Belege <span class="avk-claim-muted">Foto (JPG, PNG) oder PDF – {{ isClimbing() ? 'für Sonstiges' : 'für Übernachtung über der Pauschale, Bahn/ÖPNV und Sonstiges' }}</span></h3>
         @if (receipts().length) {
           <ul class="avk-claim-receipt-list">
             @for (r of receipts(); track r.id; let i = $index) {
@@ -322,14 +399,16 @@
       <!-- Abschluss -->
       <section class="avk-claim-bottom">
         <div class="avk-claim-grid avk-claim-left">
-          <label class="avk-claim-field">
-            <span>Teilnehmer*innen</span>
-            <p-inputnumber [ngModel]="c.participants" (ngModelChange)="patch({ participants: $event })" [min]="0" [max]="999" size="small" />
-          </label>
-          <label class="avk-claim-field">
-            <span>Land</span>
-            <input pInputText pSize="small" maxlength="60" [ngModel]="c.country" (ngModelChange)="patch({ country: $event })" />
-          </label>
+          @if (!isClimbing()) {
+            <label class="avk-claim-field">
+              <span>Teilnehmer*innen</span>
+              <p-inputnumber [ngModel]="c.participants" (ngModelChange)="patch({ participants: $event })" [min]="0" [max]="999" size="small" />
+            </label>
+            <label class="avk-claim-field">
+              <span>Land</span>
+              <input pInputText pSize="small" maxlength="60" [ngModel]="c.country" (ngModelChange)="patch({ country: $event })" />
+            </label>
+          }
           <label class="avk-claim-field">
             <span>Datum</span>
             <input pInputText pSize="small" type="date" [ngModel]="c.invoiceDate" (ngModelChange)="patch({ invoiceDate: $event || null })" />
@@ -337,13 +416,15 @@
           <label class="avk-claim-field avk-claim-span3">
             <span>Bemerkung</span>
             <input pInputText pSize="small" maxlength="1000" [ngModel]="c.note" (ngModelChange)="patch({ note: $event })"
-                   placeholder="z. B. Tour wetterbedingt verkürzt" />
+                   [placeholder]="isClimbing() ? '' : 'z. B. Tour wetterbedingt verkürzt'" />
           </label>
         </div>
         @if (result(); as r) {
           <div class="avk-claim-total">
             <div>Aufwandsentschädigung <span>{{ euro(r.subtotals.compensation) }}</span></div>
-            <div>Fahrtkosten <span>{{ euro(r.subtotals.travel) }}</span></div>
+            @if (!isClimbing()) {
+              <div>Fahrtkosten <span>{{ euro(r.subtotals.travel) }}</span></div>
+            }
             <div>Sonstiges <span>{{ euro(r.subtotals.expenses) }}</span></div>
             <div class="avk-claim-sum">Ergebnis <span>{{ euro(r.total) }}</span></div>
           </div>
@@ -391,7 +472,7 @@
                       [disabled]="!assured() || !ibanOk() || blankIncomplete() || receiptsMissing() || uploading() > 0"
                       (onClick)="requestCode()" />
             @if (blankIncomplete()) {
-              <small class="avk-claim-muted">Zum Einreichen oben Veranstaltung und Beginn angeben.</small>
+              <small class="avk-claim-muted">{{ isClimbing() ? 'Zum Einreichen oben das Datum und mindestens einen Kurs angeben.' : 'Zum Einreichen oben Veranstaltung und Beginn angeben.' }}</small>
             }
             @if (receiptsMissing()) {
               <small class="avk-claim-muted">Zum Einreichen oben bei „Belege“ die Belege hochladen.</small>
@@ -423,7 +504,7 @@
       }
 
       <div class="avk-claim-actions">
-        <small class="avk-claim-muted">Sätze nach {{ d.rates.leitfaden }}.</small>
+        <small class="avk-claim-muted">{{ isClimbing() ? 'Preise nach ' + (d.prices?.name ?? 'der Preisliste der Kletterschule') : 'Sätze nach ' + d.rates.leitfaden }}.</small>
         <span class="avk-claim-spacer"></span>
         <p-button label="Schließen" severity="secondary" (onClick)="visible.set(false)" />
         <!-- Trainer reichen ein und bekommen das PDF per Mail; nur die Geschäftsstelle erstellt es direkt, für andere. -->

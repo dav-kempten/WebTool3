@@ -266,7 +266,7 @@ class ProcessSerializer(serializers.ModelSerializer):
         )
 
     def get_eventId(self, obj):
-        return getattr(obj, claims.EVENT_FIELD[obj.kind] + '_id')
+        return claims.event_id(obj)
 
     def get_memberId(self, obj):
         return (obj.data or {}).get('memberId') or ''

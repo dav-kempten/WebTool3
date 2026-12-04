@@ -515,6 +515,51 @@ describe('ClaimDialog', () => {
       expect(codeRequests[0]).toMatchObject({ eventTitle: 'Kletterkurs', eventBegin: '2027-02-01' });
     });
 
+    it('claims the climbing school by the price list', () => {
+      const CLIMBING: ClaimDefaults = {
+        ...BLANK,
+        kind: 'climbing',
+        climbing: true,
+        prices: {
+          name: 'Abrechnung Kletterschule, Version 11/2026',
+          items: [
+            { label: 'Technikmodul 2', amount: '80.00', unit: 'flat', requirement: 'mind. JL' },
+            { label: 'sonstige Kurse nach Aufwand', amount: '12.00', unit: 'hour', requirement: '' },
+            { label: 'Master Class', amount: '300.00', unit: 'flat', requirement: 'mind. TB' },
+          ],
+        },
+      };
+      const { dialog, filters, codeRequests } = setup(false, false, 7, 'climbing', CLIMBING);
+      expect(dialog.isBlank()).toBe(true);
+      expect(dialog.isClimbing()).toBe(true);
+      expect(dialog.title()).toBe('Abrechnung Kletterschule');
+      expect(dialog.claim()).toMatchObject({ eventKind: 'climbing', items: [] });
+      expect(filters).toEqual([{ climbing: true }]);
+      expect([...dialog.requirementMarks()]).toEqual([['mind. JL', '*'], ['mind. TB', '**']]);
+
+      dialog.setItem('Technikmodul 2', 1);
+      dialog.setItem('sonstige Kurse nach Aufwand', 2.5);
+      dialog.setItemNote(dialog.climbingRows()[1], 'Vorbereitung');
+      expect(dialog.claim()!.items).toEqual([
+        { label: 'Technikmodul 2', quantity: 1, note: '' },
+        { label: 'sonstige Kurse nach Aufwand', quantity: 2.5, note: 'Vorbereitung' },
+      ]);
+      expect(dialog.itemAmount(CLIMBING.prices!.items[1], dialog.climbingRows()[1].entry)).toBe('30,00 €');
+      // Abgewählt verschwindet der Posten wieder.
+      dialog.setItem('Technikmodul 2', 0);
+      expect(dialog.claim()!.items!.map((i) => i.label)).toEqual(['sonstige Kurse nach Aufwand']);
+      expect(dialog.unknownItems()).toEqual([]);
+
+      dialog.setIban('DE02120300000000202051');
+      dialog.assured.set(true);
+      dialog.patch({ eventBegin: null });
+      expect(dialog.blankIncomplete()).toBe(true);
+      dialog.patch({ eventBegin: '2027-02-01' });
+      expect(dialog.blankIncomplete()).toBe(false);
+      dialog.requestCode();
+      expect(codeRequests[0]).toMatchObject({ eventKind: 'climbing', items: [{ label: 'sonstige Kurse nach Aufwand' }] });
+    });
+
     it('offers earlier blank claims for a correction', () => {
       const { dialog } = setup(false, false, 7, 'blank', BLANK);
       expect(dialog.replaceOptions().map((o) => o.value)).toEqual([null, 4]);

@@ -7,60 +7,102 @@
   </div>
 
   @if (pending().length) {
-    <h3>Noch abzurechnen</h3>
-    <ul class="avk-my-claims-list">
-      @for (row of pending(); track row.kind + row.id) {
-        <li>
-          @if (link(row); as route) {
-            <a [routerLink]="route" class="avk-my-claims-event">
-              <span class="avk-my-claims-ref">{{ row.reference }}</span>
-              <span>{{ row.title }}</span>
-            </a>
-          } @else {
-            <span class="avk-my-claims-event">
-              <span class="avk-my-claims-ref">{{ row.reference }}</span>
-              <span>{{ row.title }}</span>
+    <h3>
+      <button type="button" class="avk-my-claims-toggle" [attr.aria-expanded]="open().pending" (click)="toggle('pending')">
+        <i class="pi" [class.pi-chevron-down]="open().pending" [class.pi-chevron-right]="!open().pending" aria-hidden="true"></i>
+        Noch abzurechnen <span class="avk-my-claims-count">{{ pending().length }}</span>
+      </button>
+    </h3>
+    @if (open().pending) {
+      <ul class="avk-my-claims-list">
+        @for (row of pending(); track row.kind + row.id) {
+          <li>
+            @if (link(row); as route) {
+              <a [routerLink]="route" class="avk-my-claims-event">
+                <span class="avk-my-claims-ref">{{ row.reference }}</span>
+                <span>{{ row.title }}</span>
+              </a>
+            } @else {
+              <span class="avk-my-claims-event">
+                <span class="avk-my-claims-ref">{{ row.reference }}</span>
+                <span>{{ row.title }}</span>
+              </span>
+            }
+            <span class="avk-my-claims-muted">
+              {{ kindLabel(row.kind) }} · {{ row.startDate | date: 'dd.MM.yyyy' }} · {{ row.stateName }}
             </span>
-          }
-          <span class="avk-my-claims-muted">
-            {{ kindLabel(row.kind) }} · {{ row.startDate | date: 'dd.MM.yyyy' }} · {{ row.stateName }}
-          </span>
-          <span></span>
-          <p-button label="Abrechnen" icon="pi pi-calculator" size="small" [outlined]="true" (onClick)="claim(row)" />
-        </li>
-      }
-    </ul>
+            <span></span>
+            <p-button label="Abrechnen" icon="pi pi-calculator" size="small" [outlined]="true" (onClick)="claim(row)" />
+          </li>
+        }
+      </ul>
+    }
   }
 
   @if (submitted().length) {
-    <h3>Eingereicht, noch nicht ausgezahlt</h3>
-    <ul class="avk-my-claims-list">
-      @for (s of submitted(); track s.id) {
-        <li>
-          <span class="avk-my-claims-event">
-            <span class="avk-my-claims-ref">{{ s.reference || 'Blanko' }}</span>
-            <span>{{ s.title }}</span>
-          </span>
-          <span class="avk-my-claims-muted">
-            Fassung {{ s.version }} · {{ s.confirmed | date: 'dd.MM.yyyy' }} · {{ euro(s.total) }}
-          </span>
-          <p-tag [value]="stage(s).label" [severity]="stage(s).severity" />
-          @if (canCorrect(s)) {
-            <p-button label="Korrigieren" icon="pi pi-pencil" size="small"
-                      [severity]="s.stage === 'query' ? 'warn' : 'secondary'" [outlined]="s.stage !== 'query'"
-                      (onClick)="correct(s)" />
-          } @else {
-            <span></span>
-          }
-          @if (s.stage === 'query' && s.query) {
-            <p class="avk-my-claims-question">
-              <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
-              Rückfrage der Geschäftsstelle: {{ s.query }}
-            </p>
-          }
-        </li>
-      }
-    </ul>
+    <h3>
+      <button type="button" class="avk-my-claims-toggle" [attr.aria-expanded]="open().submitted" (click)="toggle('submitted')">
+        <i class="pi" [class.pi-chevron-down]="open().submitted" [class.pi-chevron-right]="!open().submitted" aria-hidden="true"></i>
+        Eingereicht, noch nicht ausgezahlt <span class="avk-my-claims-count">{{ submitted().length }}</span>
+      </button>
+    </h3>
+    @if (open().submitted) {
+      <ul class="avk-my-claims-list">
+        @for (s of submitted(); track s.id) {
+          <li>
+            <span class="avk-my-claims-event">
+              <span class="avk-my-claims-ref">{{ s.reference || (s.kind === 'climbing' ? 'Kletterschule' : 'Blanko') }}</span>
+              <span>{{ s.title }}</span>
+            </span>
+            <span class="avk-my-claims-muted">
+              Fassung {{ s.version }} · {{ s.confirmed | date: 'dd.MM.yyyy' }} · {{ euro(s.total) }}
+            </span>
+            <p-tag [value]="stage(s).label" [severity]="stage(s).severity" />
+            @if (canCorrect(s)) {
+              <p-button label="Korrigieren" icon="pi pi-pencil" size="small"
+                        [severity]="s.stage === 'query' ? 'warn' : 'secondary'" [outlined]="s.stage !== 'query'"
+                        (onClick)="correct(s)" />
+            } @else {
+              <span></span>
+            }
+            @if (s.stage === 'query' && s.query) {
+              <p class="avk-my-claims-question">
+                <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+                Rückfrage der Geschäftsstelle: {{ s.query }}
+              </p>
+            }
+          </li>
+        }
+      </ul>
+    }
+  }
+
+  @if (paid().length) {
+    <h3>
+      <button type="button" class="avk-my-claims-toggle" [attr.aria-expanded]="open().paid" (click)="toggle('paid')">
+        <i class="pi" [class.pi-chevron-down]="open().paid" [class.pi-chevron-right]="!open().paid" aria-hidden="true"></i>
+        Ausgezahlt <span class="avk-my-claims-count">{{ paid().length }}</span>
+        <span class="avk-my-claims-muted">zusammen {{ euro(paidTotal()) }}</span>
+      </button>
+    </h3>
+    @if (open().paid) {
+      <ul class="avk-my-claims-list">
+        @for (s of paid(); track s.id) {
+          <li>
+            <span class="avk-my-claims-event">
+              <span class="avk-my-claims-ref">{{ s.reference || (s.kind === 'climbing' ? 'Kletterschule' : 'Blanko') }}</span>
+              <span>{{ s.title }}</span>
+            </span>
+            <span class="avk-my-claims-muted">
+              Fassung {{ s.version }} · ausgezahlt {{ s.paid | date: 'dd.MM.yyyy' }} · {{ euro(s.total) }}
+            </span>
+            <p-tag [value]="stage(s).label" [severity]="stage(s).severity" />
+            <p-button label="PDF" icon="pi pi-file-pdf" size="small" severity="secondary" [text]="true"
+                      (onClick)="download(s)" />
+          </li>
+        }
+      </ul>
+    }
   }
 
   @if (empty()) {

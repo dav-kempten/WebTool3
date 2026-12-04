@@ -19,6 +19,7 @@ import { ResponsiveTooltip } from '../../directives/responsive-tooltip';
 import { AuthService } from '../../../core/services/auth.service';
 import { ClaimService, claimError } from '../../../core/services/claim.service';
 import {
+  ClaimClimbingItem,
   ClaimCodeSent,
   ClaimDay,
   ClaimDefaults,
@@ -29,6 +30,7 @@ import {
   ClaimReceipt,
   ClaimResult,
   ClaimSubmission,
+  ClimbingPriceItem,
   CLAIM_PDF_ESTIMATE,
   RECEIPT_LIMIT,
   RECEIPT_SHRINK,
@@ -112,14 +114,46 @@ export class ClaimDialog {
     return trainerId != null && trainerId === this.auth.permission().guideId;
   });
 
-  /** Blanko-Formular: keine Veranstaltung im WebTool, Art und Zeitraum trägt man selbst ein. */
-  readonly isBlank = computed(() => this.kind() === 'blank');
+  /**
+   * Blanko-Formular: keine Veranstaltung im WebTool, Art und Zeitraum trägt man
+   * selbst ein. Die Kletterschule ist ein Blanko-Formular mit Preisliste.
+   */
+  readonly isBlank = computed(() => this.kind() === 'blank' || this.kind() === 'climbing');
+  /** Kletterschule: Honorar je Kurs nach der Preisliste statt Tagen, Nächten und Fahrten. */
+  readonly isClimbing = computed(() => this.kind() === 'climbing');
+  readonly title = computed(() => (this.isClimbing() ? 'Abrechnung Kletterschule' : 'Abrechnung'));
+  /** Die Posten der Preisliste vom Tag des Kurses, mit dem, was eingetragen ist. */
+  readonly climbingRows = computed(() => {
+    const items = this.claim()?.items ?? [];
+    return (this.defaults()?.prices?.items ?? []).map((price) => ({
+      price,
+      entry: items.find((i) => i.label === price.label) ?? null,
+    }));
+  });
+  /** Eingetragene Posten, die es in der Preisliste vom Tag des Kurses nicht (mehr) gibt. */
+  readonly unknownItems = computed(() => {
+    const labels = new Set((this.defaults()?.prices?.items ?? []).map((p) => p.label));
+    return (this.claim()?.items ?? []).filter((i) => i.quantity > 0 && !labels.has(i.label)).map((i) => i.label);
+  });
+  /** Die Voraussetzungen als Fußnoten, wie im Formular: *, ** … */
+  readonly requirementMarks = computed(() => {
+    const marks = new Map<string, string>();
+    for (const item of this.defaults()?.prices?.items ?? []) {
+      if (item.requirement && !marks.has(item.requirement)) {
+        marks.set(item.requirement, '*'.repeat(marks.size + 1));
+      }
+    }
+    return marks;
+  });
   readonly isCourse = computed(() =>
     this.isBlank() ? this.claim()?.eventKind === 'course' : this.defaults()?.kind === 'course',
   );
   /** Ohne Veranstaltung und Beginn lässt sich ein Blanko-Formular nicht einreichen (als PDF schon). */
   readonly blankIncomplete = computed(() => {
     const claim = this.claim();
+    if (this.isClimbing()) {
+      return !claim?.eventBegin || !(claim?.items ?? []).some((i) => i.quantity > 0);
+    }
     return this.isBlank() && (!claim?.eventTitle?.trim() || !claim?.eventBegin);
   });
   readonly eventKinds = [
@@ -282,6 +316,11 @@ export class ClaimDialog {
         if (rates && JSON.stringify(rates) !== JSON.stringify(this.defaults()?.rates)) {
           this.defaults.update((d) => (d ? { ...d, rates } : d));
         }
+        // Kletterschule: ebenso die Preisliste vom Tag des Kurses.
+        const prices = result?.prices;
+        if (prices && JSON.stringify(prices) !== JSON.stringify(this.defaults()?.prices)) {
+          this.defaults.update((d) => (d ? { ...d, prices } : d));
+        }
       });
   }
 
@@ -396,6 +435,35 @@ export class ClaimDialog {
     this.update((c) => c.expenses.splice(index, 1));
   }
 
+  /** Kletterschule: Anzahl (angekreuzt = 1, sonst Stunden bzw. Tage) eines Postens setzen. */
+  setItem(label: string, quantity: number | null, note?: string): void {
+    this.update((c) => {
+      const items = (c.items ??= []);
+      let entry = items.find((i) => i.label === label);
+      if (!entry) {
+        entry = { label, quantity: 0, note: '' };
+        items.push(entry);
+      }
+      entry.quantity = quantity ?? 0;
+      if (note !== undefined) {
+        entry.note = note;
+      }
+      c.items = items.filter((i) => i.quantity > 0 || i.note.trim() !== '');
+    });
+  }
+
+  setItemNote(entry: { price: ClimbingPriceItem; entry: ClaimClimbingItem | null }, note: string): void {
+    this.setItem(entry.price.label, entry.entry?.quantity ?? 0, note ?? '');
+  }
+
+  itemAmount(price: ClimbingPriceItem, entry: ClaimClimbingItem | null): string {
+    return entry && entry.quantity > 0 ? euro(String(Number(price.amount) * entry.quantity)) : '';
+  }
+
+  unitText(price: ClimbingPriceItem): string {
+    return price.unit === 'hour' ? '/Std.' : price.unit === 'day' ? '/Tag' : '';
+  }
+
   dayAmount(index: number): string {
     return euro(this.result()?.dayAmounts[index]);
   }
@@ -480,7 +548,9 @@ export class ClaimDialog {
     const id = this.eventId();
     const kind = this.kind();
     const filter =
-      kind === 'blank'
+      kind === 'climbing'
+        ? { climbing: true }
+        : kind === 'blank'
         ? { blank: true }
         : kind === 'tours'
           ? { tour: id }

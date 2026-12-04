@@ -41,7 +41,7 @@ class ClaimSubmission(models.Model):
         'Session', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='claim_submissions', verbose_name='Gruppentermin',
     )
-    KIND_CHOICES = (('tour', 'Tour'), ('course', 'Kurs'), ('session', 'Gruppentermin'))
+    KIND_CHOICES = (('tour', 'Tour'), ('course', 'Kurs'), ('session', 'Gruppentermin'), ('climbing', 'Kletterschule'))
     kind = models.CharField('Art', max_length=8, choices=KIND_CHOICES)
     # Blanko-Formular: keine Veranstaltung im WebTool, die Angaben stehen in `data`.
     # Ihre Fassungen hängen über `series` zusammen (die Id der ersten Fassung),
@@ -270,3 +270,51 @@ class ClaimRates(models.Model):
         verbose_name = 'Abrechnungssätze'
         verbose_name_plural = 'Abrechnungssätze'
         ordering = ('-valid_from',)
+
+
+class ClimbingPrices(models.Model):
+    """Ein Stand der Preisliste "Abrechnung Kletterschule" (server/climbing.py).
+
+    Wie bei den Abrechnungssätzen gilt der Stand vom Tag des Kurses; für neue
+    Preise legt man einen neuen Stand an ("Sichern als neu" übernimmt die Posten).
+    """
+
+    valid_from = models.DateField('Gültig ab', unique=True, help_text='Gilt für Kurse ab diesem Tag')
+    name = models.CharField(
+        'Grundlage', max_length=200,
+        help_text='Steht in der Fußzeile des PDFs, z. B. "Abrechnung Kletterschule, Version 11/2026"',
+    )
+
+    def __str__(self):
+        return 'Kletterschule ab {:%d.%m.%Y}'.format(self.valid_from)
+
+    class Meta:
+        verbose_name = 'Preisliste Kletterschule'
+        verbose_name_plural = 'Preislisten Kletterschule'
+        ordering = ('-valid_from',)
+
+
+class ClimbingPrice(models.Model):
+    """Ein Posten der Preisliste: Kurs zum Ankreuzen, je Stunde oder je Tag."""
+
+    FLAT, HOUR, DAY = 'flat', 'hour', 'day'
+    UNIT_CHOICES = ((FLAT, 'je Kurs (ankreuzen)'), (HOUR, 'je Stunde'), (DAY, 'je Tag'))
+
+    prices = models.ForeignKey(ClimbingPrices, on_delete=models.CASCADE, related_name='items',
+                               verbose_name='Preisliste')
+    label = models.CharField('Posten', max_length=100,
+                             help_text='Bleibt der Name über die Stände gleich, finden Korrekturen ihn wieder.')
+    amount = rate('Betrag', '0')
+    unit = models.CharField('Einheit', max_length=4, choices=UNIT_CHOICES, default=FLAT)
+    requirement = models.CharField('Voraussetzung', max_length=120, blank=True, default='',
+                                   help_text='z. B. "mind. JL + Aufbaumodul oder TC oder Kletterbetreuer*in"')
+    order = models.PositiveSmallIntegerField('Reihenfolge', default=0)
+
+    def __str__(self):
+        return self.label
+
+    class Meta:
+        verbose_name = 'Posten'
+        verbose_name_plural = 'Posten'
+        ordering = ('order', 'pk')
+        unique_together = (('prices', 'label'),)

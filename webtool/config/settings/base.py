@@ -178,7 +178,7 @@ ADMIN_REORDER = (
     {'app': 'server', 'label': 'Qualifikationen', 'models': ('server.Qualification', 'server.QualificationGroup')},
     {'app': 'server', 'label': 'Events', 'models': ('server.Equipment', 'server.Tour', 'server.Category', 'server.CategoryGroup')},
     {'app': 'server', 'label': 'Instructions', 'models': ('server.Instruction', 'server.Topic',)},
-    {'app': 'server', 'label': 'Abrechnung', 'models': ('server.ClaimRates',)},
+    {'app': 'server', 'label': 'Abrechnung', 'models': ('server.ClaimRates', 'server.ClimbingPrices')},
     'sites'
 )
 

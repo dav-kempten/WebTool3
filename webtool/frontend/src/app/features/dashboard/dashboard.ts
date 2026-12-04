@@ -114,6 +114,8 @@ export class Dashboard {
   /** "Neues Event" nur für Geschäftsstelle und Administration. */
   readonly canCreateEvent = this.auth.isOfficeOrAbove;
   readonly showBlankClaim = signal(false);
+  /** Die Abrechnung der Kletterschule: derselbe Ablauf, Honorar nach Preisliste. */
+  readonly showClimbingClaim = signal(false);
 
   /**
    * "Neuer Gruppentermin" für Gruppenleiter (nur ihre eigenen Gruppen) sowie

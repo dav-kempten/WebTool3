@@ -224,7 +224,7 @@ class Row:
 
 @dataclass
 class Claim:
-    kind: str  # 'tour', 'course' oder 'session'
+    kind: str  # 'tour', 'course', 'session' oder 'climbing' (server/climbing.py)
     level: int
     rates: Rates = DEFAULT_RATES
     #: Betrag je Tag in der Reihenfolge der Eingabe (für die Anzeige im Dialog).
@@ -233,6 +233,8 @@ class Claim:
     compensation: list = field(default_factory=list)
     travel: list = field(default_factory=list)
     expenses: list = field(default_factory=list)
+    #: Kletterschule: der Stand der Preisliste (climbing.Prices).
+    prices: object = None
 
     @staticmethod
     def sum(rows):
@@ -267,6 +269,9 @@ def compute(data, rates=None):
     ``ClaimInputSerializer``, mit dem Stand der Sätze vom Tag der Veranstaltung.
     """
     kind = data['kind']
+    if kind == 'climbing':
+        from server import climbing
+        return climbing.compute(data)
     level = data.get('level') or 1
     rates = rates or rates_for(data)
     claim = Claim(kind=kind, level=level, rates=rates)
@@ -350,7 +355,13 @@ def claim_json(claim):
         total=str(claim.total),
         # Der Stand der Sätze vom Tag der Veranstaltung, für die Anzeige im Dialog.
         rates=rates_json(claim.rates),
+        **(climbing_json(claim) if claim.prices is not None else {}),
     )
+
+
+def climbing_json(claim):
+    from server import climbing
+    return dict(prices=climbing.prices_json(claim.prices))
 
 
 # --- Vorbelegung aus den Daten der Veranstaltung ------------------------------
@@ -405,6 +416,12 @@ NO_CLAIM_COLLECTIVES = ('EVT',)
 def claimable_sessions(queryset):
     """Gruppentermine, die abgerechnet werden können -- ohne die Events."""
     return queryset.exclude(collective__category__code__in=NO_CLAIM_COLLECTIVES)
+
+
+def event_id(submission):
+    """Id von Tour, Kurs bzw. Gruppentermin einer Abrechnung; Blanko und Kletterschule haben keine."""
+    name = EVENT_FIELD.get(submission.kind)
+    return getattr(submission, name + '_id') if name else None
 
 
 def event_of(activity, kind):
@@ -803,8 +820,12 @@ def claim_pdf(kind, data, info, submitted=None, receipts=(), strict=False):
 
     claim = compute(dict(data, kind=kind))
     label = info.get('reference') or info.get('title') or 'Blanko'
-    pdf = render_pdf(claim_document(claim_source(kind, data, claim, info, submitted, receipts), label,
-                                    claim.rates.name))
+    if kind == 'climbing':
+        from server import climbing
+        content, basis = climbing.source(data, claim, info, submitted, receipts), claim.prices.name
+    else:
+        content, basis = claim_source(kind, data, claim, info, submitted, receipts), claim.rates.name
+    pdf = render_pdf(claim_document(content, label, basis))
     if pdf is None:
         return None
     return receipt_files.finish(pdf, receipts, strict=strict)

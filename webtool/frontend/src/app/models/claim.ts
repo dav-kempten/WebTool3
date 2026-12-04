@@ -4,21 +4,46 @@
  * Dezimal-Strings ("40.00"), Daten als ISO-Datum.
  */
 
-/** URL-Segment der API, wie beim Ausdruck; 'blank' ist das Blanko-Formular ohne Veranstaltung. */
-export type ClaimKind = 'tours' | 'instructions' | 'sessions' | 'blank';
+/**
+ * URL-Segment der API, wie beim Ausdruck; 'blank' ist das Blanko-Formular ohne
+ * Veranstaltung, 'climbing' die Abrechnung der Kletterschule (server/climbing.py).
+ */
+export type ClaimKind = 'tours' | 'instructions' | 'sessions' | 'blank' | 'climbing';
 
 /** Was abgerechnet wird; Gruppentermine rechnen mit den Sätzen der Touren. */
-export type ClaimEventKind = 'tour' | 'course' | 'session';
+export type ClaimEventKind = 'tour' | 'course' | 'session' | 'climbing';
 
 export const CLAIM_KIND_LABELS: Record<ClaimEventKind, string> = {
   tour: 'Tour',
   course: 'Kurs',
   session: 'Gruppentermin',
+  climbing: 'Kletterschule',
 };
 
 /** Das URL-Segment der API zur Art der Abrechnung. */
 export function claimApiKind(kind: ClaimEventKind): ClaimKind {
-  return kind === 'tour' ? 'tours' : kind === 'course' ? 'instructions' : 'sessions';
+  return { tour: 'tours', course: 'instructions', session: 'sessions', climbing: 'climbing' }[kind] as ClaimKind;
+}
+
+/** Ein Posten der Preisliste der Kletterschule (Django-Admin "Preislisten Kletterschule"). */
+export interface ClimbingPriceItem {
+  label: string;
+  amount: string;
+  /** je Kurs (ankreuzen), je Stunde oder je Tag. */
+  unit: 'flat' | 'hour' | 'day';
+  requirement: string;
+}
+
+export interface ClimbingPrices {
+  name: string;
+  items: ClimbingPriceItem[];
+}
+
+/** Ein angekreuzter bzw. ausgefüllter Posten; die Kurse zum Ankreuzen haben Anzahl 1. */
+export interface ClaimClimbingItem {
+  label: string;
+  quantity: number;
+  note: string;
 }
 
 /**
@@ -26,7 +51,7 @@ export function claimApiKind(kind: ClaimEventKind): ClaimKind {
  * zeigen Liste und Detail nicht mehr an, daher für sie kein Link.
  */
 export function claimEventRoute(kind: ClaimEventKind, id: number | null): unknown[] | null {
-  if (id == null || kind === 'session') {
+  if (id == null || kind === 'session' || kind === 'climbing') {
     return null;
   }
   return [kind === 'tour' ? '/tours' : '/instructions', id];
@@ -122,6 +147,8 @@ export interface ClaimInput extends Partial<ClaimBlankEvent> {
   note: string;
   /** Ids der hochgeladenen Belege (server/receipts.py), in der Reihenfolge im PDF. */
   receipts?: number[];
+  /** Kletterschule: die gewählten Posten der Preisliste. */
+  items?: ClaimClimbingItem[];
 }
 
 /** Ein hochgeladener Beleg: Foto oder PDF, als Graustufenseiten gespeichert. */
@@ -185,6 +212,9 @@ export interface ClaimDefaults {
   rates: ClaimRates;
   /** Blanko-Formular: die Veranstaltung steht nicht im WebTool. */
   blank?: boolean;
+  /** Kletterschule: Honorar nach der Preisliste statt Tagen, Nächten und Fahrten. */
+  climbing?: boolean;
+  prices?: ClimbingPrices;
   replaceable?: ClaimReplaceable[];
   /** Belege der eigenen eingereichten Fassung: eine Korrektur übernimmt sie. */
   receipts?: ClaimReceipt[];
@@ -212,6 +242,8 @@ export interface ClaimResult {
   total: string;
   /** Der Stand der Sätze vom Tag der Veranstaltung (Django-Admin "Abrechnungssätze"). */
   rates?: ClaimRates;
+  /** Kletterschule: die Preisliste vom Tag des Kurses. */
+  prices?: ClimbingPrices;
 }
 
 /** Die Eingaben aus der Vorbelegung. */
@@ -242,7 +274,7 @@ export function inputFromDefaults(defaults: ClaimDefaults): ClaimInput {
     note: '',
     ...(defaults.blank
       ? {
-          eventKind: 'tour' as const,
+          eventKind: (defaults.climbing ? 'climbing' : 'tour') as ClaimEventKind,
           eventTitle: '',
           eventReference: '',
           eventPlace: '',
@@ -250,6 +282,7 @@ export function inputFromDefaults(defaults: ClaimDefaults): ClaimInput {
           eventEnd: null,
           leaders: 1,
           replaces: null,
+          ...(defaults.climbing ? { items: [] } : {}),
         }
       : {}),
   };
@@ -306,6 +339,11 @@ export function inputFromSubmitted(base: ClaimInput, data: Record<string, unknow
       leaders: Number(d['leaders'] ?? base.leaders ?? 1),
     });
   }
+  if (base.items !== undefined) {
+    input.items = Array.isArray(d['items'])
+      ? d['items'].map((i: any) => ({ label: i.label ?? '', quantity: Number(i.quantity ?? 0), note: i.note ?? '' }))
+      : base.items;
+  }
   return input;
 }
 
@@ -324,6 +362,8 @@ export interface MyClaims {
   pending: ClaimPendingEvent[];
   /** Eingereicht und noch nicht ausgezahlt, die neueste Fassung je Vorgang. */
   submitted: ClaimSubmission[];
+  /** Ausgezahlt, die zuletzt ausgezahlten zuerst (höchstens 50). */
+  paid?: ClaimSubmission[];
 }
 
 /** Antwort auf das Einreichen: der Code ist unterwegs (POST …/claim/submit/). */
@@ -367,8 +407,10 @@ export interface ClaimSubmissionFilter {
   tour?: number;
   instruction?: number;
   session?: number;
-  /** Nur Blanko-Formulare. */
+  /** Nur Blanko-Formulare (ohne Kletterschule). */
   blank?: boolean;
+  /** Nur die Kletterschule. */
+  climbing?: boolean;
   /** Eingereicht und noch nicht ausgezahlt. */
   open?: boolean;
   /** Nur die eigenen, auch für die Geschäftsstelle. */

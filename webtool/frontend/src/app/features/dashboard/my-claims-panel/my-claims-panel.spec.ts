@@ -75,6 +75,10 @@ describe('MyClaimsPanel', () => {
     panel.correct({ ...SUBMISSION, kind: 'session', eventId: 11 });
     expect(panel.target()).toEqual({ kind: 'sessions', id: 11, correct: null });
 
+    // Kletterschule: das eigene Formular, als Korrektur.
+    panel.correct({ ...SUBMISSION, kind: 'climbing', blank: true, eventId: null, id: 14 });
+    expect(panel.target()).toEqual({ kind: 'climbing', id: 0, correct: 14 });
+
     // Tour gelöscht: nichts mehr zu korrigieren.
     expect(panel.canCorrect({ ...SUBMISSION, eventId: null })).toBe(false);
 
@@ -82,5 +86,22 @@ describe('MyClaimsPanel', () => {
     panel.dialogVisibleChange(false);
     expect(panel.target()).toBeNull();
     expect(loads()).toBe(2);
+  });
+
+  it('lists the paid ones collapsed and remembers what is open', () => {
+    localStorage.removeItem('avk-my-claims-open');
+    const paid = { ...SUBMISSION, id: 8, stage: 'paid' as const, paid: '2027-05-01T10:00:00+02:00', total: '40.00' };
+    const { panel } = setup({ pending: [], submitted: [], paid: [paid, { ...paid, id: 9, total: '12.50' }] });
+    expect(panel.paid().map((s) => s.id)).toEqual([8, 9]);
+    expect(panel.paidTotal()).toBe('52.50');
+    // Nichts offen, auch wenn schon etwas ausgezahlt ist.
+    expect(panel.empty()).toBe(true);
+    expect(panel.open()).toEqual({ pending: true, submitted: true, paid: false });
+
+    panel.toggle('paid');
+    panel.toggle('pending');
+    expect(panel.open()).toEqual({ pending: false, submitted: true, paid: true });
+    expect(JSON.parse(localStorage.getItem('avk-my-claims-open')!)).toEqual({ pending: false, submitted: true, paid: true });
+    localStorage.removeItem('avk-my-claims-open');
   });
 });

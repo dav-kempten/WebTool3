@@ -1,7 +1,7 @@
 import { ClaimAction, ClaimProcess, ClaimStage, OPEN_STAGES } from '../../../models/claim';
 
 export type StageFilter = 'open' | 'all' | ClaimStage;
-export type KindFilter = 'all' | 'tour' | 'course' | 'session' | 'blank';
+export type KindFilter = 'all' | 'tour' | 'course' | 'session' | 'climbing' | 'blank';
 
 export interface DeskFilter {
   stage: StageFilter;
@@ -17,7 +17,11 @@ export function matchesFilter(row: ClaimProcess, filter: DeskFilter): boolean {
   if (filter.stage === 'open' ? !OPEN_STAGES.includes(row.stage) : filter.stage !== 'all' && row.stage !== filter.stage) {
     return false;
   }
-  if (filter.kind === 'blank' ? !row.blank : filter.kind !== 'all' && (row.blank || row.kind !== filter.kind)) {
+  // Die Kletterschule ist technisch ein Blanko-Formular, hat aber ihren eigenen Filter.
+  const kindMatches =
+    filter.kind === 'all' ||
+    (filter.kind === 'blank' ? row.blank && row.kind !== 'climbing' : row.kind === filter.kind && (!row.blank || row.kind === 'climbing'));
+  if (!kindMatches) {
     return false;
   }
   if (filter.season != null && row.season !== filter.season) {

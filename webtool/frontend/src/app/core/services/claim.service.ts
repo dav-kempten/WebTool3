@@ -104,6 +104,9 @@ export class ClaimService {
     if (filter.blank) {
       params = params.set('blank', 1);
     }
+    if (filter.climbing) {
+      params = params.set('climbing', 1);
+    }
     if (filter.open) {
       params = params.set('open', 1);
     }
@@ -179,9 +182,9 @@ export class ClaimService {
   }
 }
 
-/** Tour oder Kurs: `/api/frontend/<kind>/<id>/claim/`; das Blanko-Formular hat keine Veranstaltung. */
+/** Tour oder Kurs: `/api/frontend/<kind>/<id>/claim/`; Blanko und Kletterschule haben keine Veranstaltung. */
 function claimUrl(kind: ClaimKind, id: number): string {
-  return kind === 'blank' ? '/api/frontend/claims/blank/' : `/api/frontend/${kind}/${id}/claim/`;
+  return kind === 'blank' || kind === 'climbing' ? `/api/frontend/claims/${kind}/` : `/api/frontend/${kind}/${id}/claim/`;
 }
 
 /** Die Meldung des Backends, sonst ein allgemeiner Satz. */

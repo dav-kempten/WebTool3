@@ -35,7 +35,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
-from server import claim_office, claims, features, printouts, receipts
+from server import claim_office, claims, climbing, features, printouts, receipts
 from server.models import ClaimEvent, ClaimReceipt, ClaimSubmission, Guide
 
 logger = logging.getLogger(__name__)
@@ -76,7 +76,8 @@ def event_of(activity, kind):
 
 def activity_of(submission):
     """Tour, Kurs oder Gruppentermin einer Abrechnung; die Felder heißen wie in claims.EVENT_FIELD."""
-    return getattr(submission, claims.EVENT_FIELD[submission.kind])
+    name = claims.EVENT_FIELD.get(submission.kind)
+    return getattr(submission, name) if name else None
 
 
 def start_of(activity, kind, data):
@@ -198,7 +199,7 @@ def send_code(request, guide, kind, data, activity=None, reference='', title='',
 class BlankClaimSerializer(claims.ClaimInputSerializer):
     """Die Angaben des Dialogs plus das, was sonst aus Tour oder Kurs käme."""
 
-    eventKind = serializers.ChoiceField(choices=['tour', 'course', 'session'], default='tour')
+    eventKind = serializers.ChoiceField(choices=['tour', 'course', 'session', climbing.KIND], default='tour')
     eventTitle = serializers.CharField(max_length=200, allow_blank=True, default='')
     eventReference = serializers.CharField(max_length=20, allow_blank=True, default='')
     eventPlace = serializers.CharField(max_length=100, allow_blank=True, default='')
@@ -207,14 +208,24 @@ class BlankClaimSerializer(claims.ClaimInputSerializer):
     leaders = serializers.IntegerField(min_value=1, max_value=30, default=1)
     # Eine frühere eigene Blanko-Abrechnung, die diese korrigiert.
     replaces = serializers.IntegerField(allow_null=True, required=False, default=None)
+    # Kletterschule: die angekreuzten Posten der Preisliste (server/climbing.py).
+    items = climbing.ItemSerializer(many=True, default=list)
+
+    def validate(self, data):
+        data = super().validate(data)
+        if len(data['items']) > 40:
+            raise serializers.ValidationError({'items': 'Höchstens 40 Einträge.'})
+        return data
 
 
 def blank_info(data):
     """Die Angaben zur Veranstaltung für das PDF, wie sie ``claims.defaults()`` sonst liefert."""
     begin = data.get('eventBegin')
     end = data.get('eventEnd') or begin
+    if data.get('eventKind') == climbing.KIND:
+        end = begin
     return dict(
-        title=data.get('eventTitle') or '',
+        title=climbing.title_of(data) if data.get('eventKind') == climbing.KIND else (data.get('eventTitle') or ''),
         reference=data.get('eventReference') or '',
         place=data.get('eventPlace') or '',
         begin=claims.moment(begin, None) if begin else '',
@@ -227,14 +238,22 @@ def own_guide(user):
     return Guide.objects.filter(user=user).select_related('user').first()
 
 
-def blank_defaults(user):
+def own_blank(queryset, mode):
+    """Blanko-Formulare ohne bzw. nur die der Kletterschule."""
+    if mode == climbing.KIND:
+        return queryset.filter(kind=climbing.KIND)
+    return queryset.exclude(kind=climbing.KIND)
+
+
+def blank_defaults(user, mode='blank'):
     guide = own_guide(user)
     trainer = claims.trainer_data(guide) if guide else None
-    earlier = ClaimSubmission.objects.filter(guide=guide, blank=True, status=ClaimSubmission.SUBMITTED) \
-        if guide else ClaimSubmission.objects.none()
+    earlier = own_blank(ClaimSubmission.objects.filter(guide=guide, blank=True, status=ClaimSubmission.SUBMITTED),
+                        mode) if guide else ClaimSubmission.objects.none()
     return dict(
-        kind='tour',
+        kind=climbing.KIND if mode == climbing.KIND else 'tour',
         blank=True,
+        **({'climbing': True, 'prices': climbing.prices_json(climbing.prices_on())} if mode == climbing.KIND else {}),
         reference='', title='', date='', place='', begin='', end='',
         leaders=1,
         trainers=[trainer] if trainer else [],
@@ -258,11 +277,11 @@ def blank_defaults(user):
     )
 
 
-def blank_respond(request):
+def blank_respond(request, mode='blank'):
     """
-    /api/frontend/claims/blank/: GET die Vorbelegung (nur die Person), POST die
-    Rechnung als JSON für die Vorschau oder, mit "Accept: application/pdf", als PDF.
-    Offen für Trainer und Geschäftsstelle.
+    /api/frontend/claims/blank/ bzw. …/climbing/ (Kletterschule): GET die
+    Vorbelegung (nur die Person), POST die Rechnung als JSON für die Vorschau
+    oder, mit "Accept: application/pdf", als PDF. Offen für Trainer und Geschäftsstelle.
     """
     refuse_while_switched_off()
     guide = own_guide(request.user)
@@ -270,13 +289,11 @@ def blank_respond(request):
         raise PermissionDenied('Das Blanko-Formular ist für Trainer und die Geschäftsstelle.')
 
     if request.method == 'GET':
-        response = Response(blank_defaults(request.user))
+        response = Response(blank_defaults(request.user, mode))
         response['Cache-Control'] = 'no-store'
         return response
 
-    serializer = BlankClaimSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
-    data = dict(serializer.validated_data)
+    data = blank_data(request, mode)
     if guide is not None and not request.user.is_staff:
         data['trainerId'] = guide.pk
     kind = data['eventKind']
@@ -302,32 +319,50 @@ def blank_respond(request):
     return response
 
 
-def request_blank_code(request):
-    """POST /api/frontend/claims/blank/submit/: wie request_code, nur ohne Veranstaltung im WebTool."""
+def blank_data(request, mode):
+    """Die Angaben des Blanko-Formulars; die Kletterschule ist immer Art "climbing"."""
+    serializer = BlankClaimSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = dict(serializer.validated_data)
+    if mode == climbing.KIND:
+        data['eventKind'] = climbing.KIND
+    elif data['eventKind'] == climbing.KIND:
+        raise ValidationError({'eventKind': 'Die Kletterschule hat ihr eigenes Formular.'})
+    return data
+
+
+def request_blank_code(request, mode='blank'):
+    """POST /api/frontend/claims/{blank,climbing}/submit/: wie request_code, nur ohne Veranstaltung im WebTool."""
     refuse_while_switched_off()
     guide = own_guide(request.user)
     if guide is None:
         raise PermissionDenied('Einreichen kann nur, wer als Trainer im WebTool steht.')
 
-    serializer = BlankClaimSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
-    data = dict(serializer.validated_data)
-    if not data['eventTitle'].strip():
-        raise ValidationError({'eventTitle': 'Bitte die Veranstaltung angeben.'})
-    if data.get('eventBegin') is None:
-        raise ValidationError({'eventBegin': 'Bitte angeben, wann die Veranstaltung begann.'})
+    data = blank_data(request, mode)
+    if mode == climbing.KIND:
+        if not climbing.chosen(data):
+            raise ValidationError(climbing.MISSING_ITEMS)
+        if data.get('eventBegin') is None:
+            raise ValidationError(climbing.MISSING_DATE)
+        title = climbing.title_of(data)
+    else:
+        if not data['eventTitle'].strip():
+            raise ValidationError({'eventTitle': 'Bitte die Veranstaltung angeben.'})
+        if data.get('eventBegin') is None:
+            raise ValidationError({'eventBegin': 'Bitte angeben, wann die Veranstaltung begann.'})
+        title = data['eventTitle'].strip()
 
     series = None
     if data.get('replaces'):
-        previous = ClaimSubmission.objects.filter(
+        previous = own_blank(ClaimSubmission.objects.filter(
             pk=data['replaces'], guide=guide, blank=True,
-        ).exclude(status=ClaimSubmission.PENDING).first()
+        ), mode).exclude(status=ClaimSubmission.PENDING).first()
         if previous is None:
             raise ValidationError({'replaces': 'Diese Abrechnung gibt es nicht oder sie ist nicht deine.'})
         series = previous.series or previous.pk
 
     return send_code(request, guide, data['eventKind'], data,
-                     reference=data['eventReference'].strip(), title=data['eventTitle'].strip(),
+                     reference=data['eventReference'].strip(), title=title,
                      blank=True, series=series)
 
 
@@ -504,19 +539,24 @@ def send_submitted(submission, previous):
 
 # --- Meine Abrechnungen (Dashboard der Trainer) -------------------------------------
 
+#: So viele ausgezahlte Abrechnungen zeigt "Meine Abrechnungen" höchstens.
+PAID_LISTED = 50
+
+
 def trainer_overview(user):
     """
     Was für den Trainer offen ist: durchgeführte oder verschobene Touren,
     Kurse und Gruppentermine (ohne Events), die er leitet oder im Team begleitet und noch nicht abgerechnet hat,
     aus der letzten, dieser und der nächsten Saison; dazu seine eingereichten
-    Abrechnungen, die noch nicht ausgezahlt sind (die neueste Fassung je Vorgang).
+    Abrechnungen, die noch nicht ausgezahlt sind (die neueste Fassung je Vorgang),
+    und die ausgezahlten.
     """
     from django.db.models import Q
     from server.models import Instruction, Season, Session, Tour
 
     guide = own_guide(user)
     if guide is None:
-        return dict(pending=[], submitted=[])
+        return dict(pending=[], submitted=[], paid=[])
 
     claimed = ClaimSubmission.objects.filter(guide=guide, blank=False).exclude(status=ClaimSubmission.PENDING)
     pending = []
@@ -535,10 +575,13 @@ def trainer_overview(user):
                                 startDate=event.start_date, stateName=activity.state.name))
     pending.sort(key=lambda row: row['startDate'])
 
-    submitted = ClaimSubmission.objects.filter(
-        guide=guide, status=ClaimSubmission.SUBMITTED, paid__isnull=True,
-    ).select_related('approved_by', 'paid_by', 'handler').defer('pdf').order_by('-confirmed')
-    return dict(pending=pending, submitted=SubmissionSerializer(submitted, many=True).data)
+    current = ClaimSubmission.objects.filter(guide=guide, status=ClaimSubmission.SUBMITTED) \
+        .select_related('approved_by', 'paid_by', 'handler').defer('pdf')
+    submitted = current.filter(paid__isnull=True).order_by('-confirmed')
+    # Ausgezahlt: die letzten zuerst, nur zum Nachsehen.
+    paid = current.filter(paid__isnull=False).order_by('-paid')[:PAID_LISTED]
+    return dict(pending=pending, submitted=SubmissionSerializer(submitted, many=True).data,
+                paid=SubmissionSerializer(paid, many=True).data)
 
 
 # --- Liste, PDF, Vermerke ---------------------------------------------------------
@@ -568,7 +611,7 @@ class SubmissionSerializer(serializers.ModelSerializer):
         return user_name(obj.handler)
 
     def get_eventId(self, obj):
-        return getattr(obj, claims.EVENT_FIELD[obj.kind] + '_id')
+        return claims.event_id(obj)
 
     def get_approvedBy(self, obj):
         return user_name(obj.approved_by)
@@ -586,7 +629,8 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """
     /api/frontend/claims/: Trainer sehen ihre eigenen eingereichten Abrechnungen,
     die Geschäftsstelle alle. Filter: ``?tour=<id>``, ``?instruction=<id>``, ``?session=<id>``,
-    ``?open=1`` (eingereicht und noch nicht ausgezahlt), ``?blank=1`` (Blanko-Formulare),
+    ``?open=1`` (eingereicht und noch nicht ausgezahlt), ``?blank=1`` (Blanko-Formulare ohne
+    Kletterschule), ``?climbing=1`` (Kletterschule),
     ``?mine=1`` (nur die eigenen, auch für die Geschäftsstelle -- für "Abgerechnet" in den Listen).
     """
 
@@ -613,7 +657,9 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         if params.get('session'):
             queryset = queryset.filter(session_id=params['session'])
         if params.get('blank'):
-            queryset = queryset.filter(blank=True)
+            queryset = own_blank(queryset.filter(blank=True), 'blank')
+        if params.get('climbing'):
+            queryset = queryset.filter(kind=climbing.KIND)
         if params.get('open'):
             queryset = queryset.filter(status=ClaimSubmission.SUBMITTED, paid__isnull=True)
         if params.get('mine'):
@@ -660,6 +706,15 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     @action(detail=False, methods=['post'], url_path='blank/submit')
     def blank_submit(self, request):
         return request_blank_code(request)
+
+    @action(detail=False, methods=['get', 'post'], url_path='climbing', renderer_classes=printouts.RENDERERS)
+    def climbing(self, request):
+        """Die Abrechnung der Kletterschule: wie das Blanko-Formular, mit der Preisliste (server/climbing.py)."""
+        return blank_respond(request, climbing.KIND)
+
+    @action(detail=False, methods=['post'], url_path='climbing/submit')
+    def climbing_submit(self, request):
+        return request_blank_code(request, climbing.KIND)
 
     @action(detail=True, methods=['post'])
     def confirm(self, request, pk=None):

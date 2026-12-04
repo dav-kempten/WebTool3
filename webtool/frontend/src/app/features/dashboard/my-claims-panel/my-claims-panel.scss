@@ -19,6 +19,37 @@ h3 {
   font-size: 0.95rem;
 }
 
+// Jeder Abschnitt klappt über seine Überschrift ein.
+.avk-my-claims-toggle {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+
+  .pi {
+    font-size: 0.8rem;
+  }
+
+  .avk-my-claims-muted {
+    font-weight: 400;
+  }
+}
+
+.avk-my-claims-count {
+  min-width: 1.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+  background: var(--p-content-hover-background, #f1f5f9);
+}
+
 .avk-my-claims-sub,
 .avk-my-claims-muted {
   font-size: 0.85rem;

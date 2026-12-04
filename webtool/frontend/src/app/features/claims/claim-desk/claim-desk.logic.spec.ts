@@ -45,6 +45,11 @@ describe('matchesFilter', () => {
     expect(matchesFilter(row({ kind: 'course' }), { ...DEFAULT_FILTER, kind: 'course' })).toBe(true);
     expect(matchesFilter(row({ kind: 'session' }), { ...DEFAULT_FILTER, kind: 'session' })).toBe(true);
     expect(matchesFilter(row({ kind: 'session' }), { ...DEFAULT_FILTER, kind: 'tour' })).toBe(false);
+    // Die Kletterschule ist ein Blanko-Formular mit eigenem Filter.
+    const climbing = row({ blank: true, kind: 'climbing' });
+    expect(matchesFilter(climbing, { ...DEFAULT_FILTER, kind: 'climbing' })).toBe(true);
+    expect(matchesFilter(climbing, { ...DEFAULT_FILTER, kind: 'blank' })).toBe(false);
+    expect(matchesFilter(climbing, { ...DEFAULT_FILTER, kind: 'all' })).toBe(true);
   });
 
   it('filters by season and by text, case-insensitively', () => {

@@ -447,14 +447,15 @@ def test_my_claims_list_what_is_still_to_claim_and_what_is_unpaid(tour, fake_pdf
     # Das Team rechnet für sich ab: bei ihm ist die Tour noch offen.
     assert [row['id'] for row in client_for(tour.team.get()).get(MINE).json()['pending']] == [tour.pk]
 
-    # Ausgezahlt ist nicht mehr offen.
+    # Ausgezahlt ist nicht mehr offen, steht aber unter "Ausgezahlt".
     ClaimSubmission.objects.filter(pk=pk).update(paid=timezone.now())
-    assert client_for(tour.guide).get(MINE).json()['submitted'] == []
+    mine = client_for(tour.guide).get(MINE).json()
+    assert mine['submitted'] == [] and [s['id'] for s in mine['paid']] == [pk]
 
     # Noch nicht durchgeführt: nichts abzurechnen.
     tour.state = state('Fertig')
     tour.save()
-    assert client_for(make_guide('neu')).get(MINE).json() == {'pending': [], 'submitted': []}
+    assert client_for(make_guide('neu')).get(MINE).json() == {'pending': [], 'submitted': [], 'paid': []}
 
 
 def test_a_correction_starts_from_the_submitted_version(tour, fake_pdf):

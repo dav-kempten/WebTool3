@@ -49,10 +49,12 @@
 \setlength{\RaggedRightParindent}{0pt}
 \setlength{\tabcolsep}{3pt}
 
-% Kopf: "Abrechnung" und die Sektion, auf grünem Grund wie das Formular.
-\newcommand{\claimHeader}{%
+% Kopf: "Abrechnung" und die Sektion, auf grünem Grund wie das Formular;
+% optional dahinter die Art, z. B. \claimHeader[Kletterschule].
+\newcommand{\claimHeader}[1][]{%
 \noindent\colorbox{davBar}{\makebox[\dimexpr\linewidth-2\fboxsep\relax]{%
-{\davTitleFont\color{davGreen!60!black}Abrechnung}\hfill
+{\davTitleFont\color{davGreen!60!black}Abrechnung}%
+\if\relax\detokenize{#1}\relax\else\ {\davBarFont\color{davGreen!60!black}#1}\fi\hfill
 {\davSmallFont\begin{tabular}[b]{@{}r@{}}Sektion Allgäu-Kempten des Deutschen Alpenvereins e.V.\\
 Aybühlweg 69, 87439 Kempten (Allgäu) · Tel. +49 (0)831 570097-0\end{tabular}}}}\par\vspace{1.2ex}}
 

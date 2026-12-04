@@ -92,6 +92,7 @@ export class ClaimDesk {
     { label: 'Touren', value: 'tour' },
     { label: 'Kurse', value: 'course' },
     { label: 'Gruppentermine', value: 'session' },
+    { label: 'Kletterschule', value: 'climbing' },
     { label: 'Blanko', value: 'blank' },
   ];
   readonly stageOptions: { label: string; value: StageFilter }[] = [
@@ -163,7 +164,7 @@ export class ClaimDesk {
   }
 
   kindLabel(row: ClaimProcess): string {
-    return (row.blank ? 'Blanko · ' : '') + CLAIM_KIND_LABELS[row.kind];
+    return (row.blank && row.kind !== 'climbing' ? 'Blanko · ' : '') + CLAIM_KIND_LABELS[row.kind];
   }
 
   euro(value: string | number): string {
