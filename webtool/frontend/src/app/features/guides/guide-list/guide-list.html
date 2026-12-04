@@ -31,7 +31,7 @@
       [rowsPerPageOptions]="[25, 50, 100]"
       [globalFilterFields]="['lastName', 'firstName', 'userName', 'job']"
       dataKey="id"
-      styleClass="p-datatable-sm p-datatable-striped"
+      styleClass="p-datatable-sm p-datatable-striped avk-stack-table avk-stack-people"
     >
       <ng-template #caption>
         <div class="avk-table-caption">
@@ -67,17 +67,17 @@
 
       <ng-template #body let-guide>
         <tr>
-          <td class="avk-link-cell" (click)="select(guide)">{{ guide.lastName }}</td>
-          <td class="avk-link-cell" (click)="select(guide)">{{ guide.firstName }}</td>
-          <td class="avk-link-cell" (click)="select(guide)">{{ guide.job }}</td>
-          <td>
+          <td class="avk-link-cell avk-cell-last" (click)="select(guide)">{{ guide.lastName }}</td>
+          <td class="avk-link-cell avk-cell-first" (click)="select(guide)">{{ guide.firstName }}</td>
+          <td class="avk-link-cell avk-cell-job" (click)="select(guide)">{{ guide.job }}</td>
+          <td class="avk-cell-state">
             @if (guide.hasProfile) {
               <p-tag value="Vorhanden" severity="success" />
             } @else {
               <p-tag value="Leer" severity="secondary" />
             }
           </td>
-          <td>
+          <td class="avk-cell-actions">
             <div class="avk-row-actions">
               <p-button
                 label="Bearbeiten"

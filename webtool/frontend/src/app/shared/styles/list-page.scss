@@ -124,9 +124,12 @@
 
 /*
  * Handy: Werkzeugleiste und Filter untereinander in voller Breite. Tabellen
- * mit "avk-stack-table" (Touren, Kurse) werden zu Karten – Code und Datum
- * oben, der Titel fett, darunter Leitung und Status, dann die Knöpfe. Die
- * Zellen tragen dafür avk-cell-ref/-date/-title/-guide/-state/-actions.
+ * mit "avk-stack-table" werden zu Karten – Code und Datum oben, der Titel
+ * fett, darunter Art, Leitung und Status, dann die Knöpfe. Die Zellen tragen
+ * dafür avk-cell-ref/-date/-title/-kind/-guide/-state/-actions; eine Zeile
+ * ohne Zelle fällt weg. "avk-stack-people" (Trainerliste) ordnet stattdessen
+ * Name, Aufgabe und Knöpfe an; die Abrechnungen ordnen ihre Karten selbst
+ * (claim-desk.scss).
  */
 @media (max-width: 640px) {
   .avk-list-toolbar {
@@ -204,6 +207,7 @@
       grid-template-areas:
         'ref date date'
         'title title title'
+        'kind kind kind'
         'guide guide state'
         'actions actions actions';
       column-gap: 0.75rem;
@@ -243,6 +247,12 @@
       font-size: 1.05rem;
     }
 
+    .avk-cell-kind {
+      grid-area: kind;
+      font-size: 0.95rem;
+      opacity: 0.75;
+    }
+
     // Leitung links, Status rechts in einer Zeile.
     .avk-cell-guide,
     .avk-cell-state {
@@ -275,6 +285,43 @@
 
     .avk-empty {
       grid-column: 1 / -1;
+    }
+
+    // Trainerliste: "Nachname, Vorname" mit dem Steckbrief rechts daneben.
+    &.avk-stack-people .p-datatable-tbody > tr {
+      grid-template-areas:
+        'last first state'
+        'job job job'
+        'actions actions actions';
+      align-items: center;
+      column-gap: 0.35rem;
+    }
+
+    .avk-cell-last {
+      grid-area: last;
+      font-weight: 600;
+      font-size: 1.05rem;
+
+      &::after {
+        content: ',';
+      }
+    }
+
+    .avk-cell-first {
+      grid-area: first;
+      font-weight: 600;
+      font-size: 1.05rem;
+    }
+
+    .avk-cell-job {
+      grid-area: job;
+      margin-top: 0.15rem;
+      font-size: 0.95rem;
+      opacity: 0.75;
+
+      &:empty {
+        display: none;
+      }
     }
 
     .p-datatable-paginator-bottom .p-paginator {

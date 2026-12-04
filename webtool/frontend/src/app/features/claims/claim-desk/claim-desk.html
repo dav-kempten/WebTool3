@@ -44,7 +44,7 @@
       [rows]="50"
       [rowsPerPageOptions]="[20, 50, 100]"
       dataKey="id"
-      styleClass="p-datatable-sm p-datatable-striped"
+      styleClass="p-datatable-sm p-datatable-striped avk-stack-table avk-stack-desk"
     >
       <ng-template #caption>
         <div class="avk-table-caption">
@@ -92,32 +92,32 @@
 
       <ng-template #body let-row>
         <tr [class.avk-desk-active]="row.id === openId()">
-          <td class="avk-desk-check"><p-tableCheckbox [value]="row" /></td>
-          <td (click)="show(row)" class="avk-link-cell">
+          <td class="avk-desk-check avk-cell-check"><p-tableCheckbox [value]="row" /></td>
+          <td (click)="show(row)" class="avk-link-cell avk-cell-ref">
             <strong>{{ row.reference || '–' }}</strong>
             <div class="avk-desk-muted">{{ kindLabel(row) }}</div>
           </td>
-          <td (click)="show(row)" class="avk-link-cell">
+          <td (click)="show(row)" class="avk-link-cell avk-cell-title">
             {{ row.title }}
             <div class="avk-desk-muted">{{ row.eventDate | date: 'dd.MM.yyyy' }}</div>
           </td>
-          <td (click)="show(row)" class="avk-link-cell">
+          <td (click)="show(row)" class="avk-link-cell avk-cell-guide">
             {{ row.trainerName }}
             <div class="avk-desk-muted">{{ row.memberId }}</div>
           </td>
-          <td (click)="show(row)" class="avk-link-cell avk-desk-right">
+          <td (click)="show(row)" class="avk-link-cell avk-desk-right avk-cell-amount">
             {{ euro(row.total) }}
             @if (row.version > 1) {
               <div class="avk-desk-muted">Fassung {{ row.version }}</div>
             }
           </td>
-          <td (click)="show(row)" class="avk-link-cell">
+          <td (click)="show(row)" class="avk-link-cell avk-cell-state">
             <p-tag [value]="stageLabel(row.stage)" [severity]="severity(row.stage)" />
             @if (row.handlerName && (row.stage === 'working' || row.stage === 'query')) {
               <div class="avk-desk-muted">{{ row.handlerName }}</div>
             }
           </td>
-          <td (click)="show(row)" class="avk-link-cell">{{ row.confirmed | date: 'dd.MM.yyyy' }}</td>
+          <td (click)="show(row)" class="avk-link-cell avk-cell-confirmed">{{ row.confirmed | date: 'dd.MM.yyyy' }}</td>
         </tr>
       </ng-template>
 

@@ -23,7 +23,7 @@
       [rowsPerPageOptions]="[20, 50, 100]"
       [globalFilterFields]="['reference', 'title', 'leader', 'kindLabel']"
       dataKey="reference"
-      styleClass="p-datatable-sm p-datatable-striped"
+      styleClass="p-datatable-sm p-datatable-striped avk-stack-table"
     >
       <ng-template #caption>
         <div class="avk-table-caption">
@@ -60,17 +60,17 @@
 
       <ng-template #body let-row>
         <tr [class.avk-row-foreign]="!row.link">
-          <td (click)="select(row)" class="avk-link-cell">{{ row.reference }}</td>
-          <td (click)="select(row)" class="avk-link-cell">
+          <td (click)="select(row)" class="avk-link-cell avk-cell-ref">{{ row.reference }}</td>
+          <td (click)="select(row)" class="avk-link-cell avk-cell-date">
             {{ row.startDate | date: 'dd.MM.yyyy' }}
             @if (row.endDate) {
               – {{ row.endDate | date: 'dd.MM.yyyy' }}
             }
           </td>
-          <td (click)="select(row)" class="avk-link-cell">{{ row.title }}</td>
-          <td>{{ row.kindLabel }}</td>
-          <td>{{ row.leader }}</td>
-          <td>{{ row.stateName }}</td>
+          <td (click)="select(row)" class="avk-link-cell avk-cell-title">{{ row.title }}</td>
+          <td class="avk-cell-kind">{{ row.kindLabel }}</td>
+          <td class="avk-cell-guide">{{ row.leader }}</td>
+          <td class="avk-cell-state">{{ row.stateName }}</td>
         </tr>
       </ng-template>
 

@@ -167,3 +167,104 @@
 .avk-desk-query-event::before {
   background: var(--p-orange-500, #f97316) !important;
 }
+
+// Handy: jede Abrechnung als Karte, das Häkchen links über die ganze Höhe,
+// der Betrag oben rechts. Die Grundform kommt aus list-page.scss.
+@media (max-width: 640px) {
+  :host ::ng-deep .avk-stack-table.avk-stack-desk {
+    .p-datatable-tbody > tr {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        'check ref amount'
+        'check title title'
+        'check guide state'
+        'check confirmed confirmed';
+      column-gap: 0.75rem;
+    }
+
+    .avk-cell-check {
+      grid-area: check;
+      width: auto;
+      padding-top: 0.1rem;
+    }
+
+    .avk-cell-ref strong {
+      color: var(--p-primary-color, #10b981);
+    }
+
+    .avk-cell-amount {
+      grid-area: amount;
+      font-weight: 600;
+    }
+
+    .avk-cell-title {
+      margin-top: 0.35rem;
+    }
+
+    .avk-cell-guide {
+      margin-top: 0.35rem;
+    }
+
+    .avk-cell-state {
+      margin-top: 0.35rem;
+      opacity: 1;
+      text-align: right;
+    }
+
+    .avk-cell-confirmed {
+      grid-area: confirmed;
+      margin-top: 0.2rem;
+      font-size: 0.9rem;
+      opacity: 0.65;
+
+      &::before {
+        content: 'eingereicht ';
+      }
+    }
+
+    // Kopfzeile mit "alle ankreuzen" und die Summe unten bleiben sichtbar.
+    .p-datatable-thead {
+      display: block;
+
+      > tr {
+        display: flex;
+        align-items: center;
+        padding: 0.4rem 0.9rem;
+
+        > th {
+          display: none;
+        }
+
+        > th.avk-desk-check {
+          display: block;
+          width: auto;
+          padding: 0;
+        }
+      }
+    }
+
+    .p-datatable-tfoot {
+      display: block;
+
+      > tr {
+        display: flex;
+        justify-content: space-between;
+        padding: 0.6rem 0.9rem;
+        font-weight: 600;
+
+        > td {
+          padding: 0;
+          border: none;
+        }
+
+        > td:empty {
+          display: none;
+        }
+      }
+    }
+  }
+
+  .avk-desk-versions li {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
