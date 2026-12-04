@@ -1,5 +1,7 @@
 :host {
   display: block;
+  // Die Spalten richten sich nach der eigenen Breite (Dashboard: linke Spalte).
+  container-type: inline-size;
 }
 
 // Kopf wie bei Supportbox und Beta-Karte, der Umschalter rechts.
@@ -11,7 +13,7 @@
 
   h2 {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: 1.4rem;
   }
 
   p-button {
@@ -21,7 +23,7 @@
 
 .avk-claims-sub,
 .avk-claims-muted {
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   opacity: 0.75;
 }
 
@@ -89,12 +91,20 @@
   align-items: center;
   gap: 0.4rem;
   margin: 0.75rem 0 0;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   color: #d03b3b;
 }
 
+// Mittel: die Spalten geben nach, lange Titel werden gekürzt.
+@container (max-width: 56rem) {
+  .avk-claims-list li {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto auto auto auto;
+    gap: 0.5rem;
+  }
+}
+
 // Schmal: Veranstaltung und Trainer oben, Rest darunter.
-@media (max-width: 48rem) {
+@container (max-width: 34rem) {
   .avk-claims-list li {
     grid-template-columns: 1fr auto;
   }

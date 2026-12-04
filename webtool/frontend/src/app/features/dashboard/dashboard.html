@@ -1,106 +1,78 @@
 <section class="avk-page">
   <header class="avk-dashboard-header">
-    <h1>WebTool – DAV Allgäu-Kempten</h1>
-    <p>Willkommen zurück, {{ user().firstName }}!</p>
+    <h1>Hallo {{ user().firstName }}!</h1>
+    <p>WebTool der Sektion Allgäu-Kempten · {{ today }}</p>
   </header>
 
-  <div class="avk-dashboard-grid">
-    @for (tile of tiles; track tile.link) {
-      <a [routerLink]="tile.link" class="avk-tile">
-        <p-card>
-          <div class="avk-tile-body">
-            <i [class]="tile.icon"></i>
-            <div>
-              <h2>{{ tile.label }}</h2>
-              <p>{{ tile.description }}</p>
-            </div>
-          </div>
-        </p-card>
-      </a>
-    }
+  <!-- Schnellzugriff: kompakte Kacheln in benannten Gruppen -->
+  <div class="avk-quick">
+    <div class="avk-quick-group">
+      <h2 class="avk-quick-label">Schnellzugriff</h2>
+      <div class="avk-quick-tiles">
+        @for (tile of visibleTiles(); track tile.link) {
+          <a [routerLink]="tile.link" class="avk-quick-tile">
+            <i [class]="tile.icon" aria-hidden="true"></i>
+            <span>
+              <strong>{{ tile.label }}</strong>
+              <small>{{ tile.description }}</small>
+            </span>
+          </a>
+        }
+      </div>
+    </div>
 
-    @if (canCreate()) {
-      <button type="button" class="avk-tile avk-tile-action" (click)="showCreateTour.set(true)">
-        <p-card>
-          <div class="avk-tile-body">
-            <i class="pi pi-plus-circle"></i>
-            <div>
-              <h2>Neue Tour</h2>
-              <p>Eine neue Tour mit den wichtigsten Angaben anlegen.</p>
-            </div>
-          </div>
-        </p-card>
-      </button>
-      <button type="button" class="avk-tile avk-tile-action" (click)="showCreateInstruction.set(true)">
-        <p-card>
-          <div class="avk-tile-body">
-            <i class="pi pi-plus-circle"></i>
-            <div>
-              <h2>Neuer Kurs</h2>
-              <p>Einen neuen Kurs mit den wichtigsten Angaben anlegen.</p>
-            </div>
-          </div>
-        </p-card>
-      </button>
-    }
-
-    @if (canCreateSession()) {
-      <button type="button" class="avk-tile avk-tile-action" (click)="showCreateSession.set(true)">
-        <p-card>
-          <div class="avk-tile-body">
-            <i class="pi pi-plus-circle"></i>
-            <div>
-              <h2>Neuer Gruppentermin</h2>
-              <p>Einen neuen Termin für eine Gruppe anlegen.</p>
-            </div>
-          </div>
-        </p-card>
-      </button>
-    }
-
-    @if (canCreateEvent()) {
-      <button type="button" class="avk-tile avk-tile-action" (click)="showCreateEvent.set(true)">
-        <p-card>
-          <div class="avk-tile-body">
-            <i class="pi pi-plus-circle"></i>
-            <div>
-              <h2>Neues Event</h2>
-              <p>Ein neues Event mit Startdatum anlegen.</p>
-            </div>
-          </div>
-        </p-card>
-      </button>
+    @if (canCreate() || canCreateSession() || canCreateEvent()) {
+      <div class="avk-quick-group">
+        <h2 class="avk-quick-label">Neu anlegen</h2>
+        <div class="avk-quick-tiles">
+          @if (canCreate()) {
+            <button type="button" class="avk-quick-tile avk-quick-action" (click)="showCreateTour.set(true)">
+              <i class="pi pi-plus-circle" aria-hidden="true"></i>
+              <span><strong>Neue Tour</strong><small>Mit den wichtigsten Angaben</small></span>
+            </button>
+            <button type="button" class="avk-quick-tile avk-quick-action" (click)="showCreateInstruction.set(true)">
+              <i class="pi pi-plus-circle" aria-hidden="true"></i>
+              <span><strong>Neuer Kurs</strong><small>Mit den wichtigsten Angaben</small></span>
+            </button>
+          }
+          @if (canCreateSession()) {
+            <button type="button" class="avk-quick-tile avk-quick-action" (click)="showCreateSession.set(true)">
+              <i class="pi pi-plus-circle" aria-hidden="true"></i>
+              <span><strong>Neuer Gruppentermin</strong><small>Für eine Gruppe</small></span>
+            </button>
+          }
+          @if (canCreateEvent()) {
+            <button type="button" class="avk-quick-tile avk-quick-action" (click)="showCreateEvent.set(true)">
+              <i class="pi pi-plus-circle" aria-hidden="true"></i>
+              <span><strong>Neues Event</strong><small>Mit Startdatum</small></span>
+            </button>
+          }
+        </div>
+      </div>
     }
 
     @if (canBlankClaim()) {
-      <button type="button" class="avk-tile avk-tile-action" (click)="showBlankClaim.set(true)">
-        <p-card>
-          <div class="avk-tile-body">
-            <i class="pi pi-calculator"></i>
-            <div>
-              <h2>Abrechnung (Blanko)</h2>
-              <p>Für eine Veranstaltung, die nicht im WebTool steht.</p>
-            </div>
-          </div>
-        </p-card>
-      </button>
-      <button type="button" class="avk-tile avk-tile-action" (click)="showClimbingClaim.set(true)">
-        <p-card>
-          <div class="avk-tile-body">
-            <i class="pi pi-calculator"></i>
-            <div>
-              <h2>Abrechnung Kletterschule</h2>
-              <p>Honorar für Kurse der Kletterschule nach Preisliste.</p>
-            </div>
-          </div>
-        </p-card>
-      </button>
+      <div class="avk-quick-group">
+        <h2 class="avk-quick-label">Abrechnen</h2>
+        <div class="avk-quick-tiles">
+          <button type="button" class="avk-quick-tile avk-quick-claim" (click)="showBlankClaim.set(true)">
+            <i class="pi pi-calculator" aria-hidden="true"></i>
+            <span><strong>Abrechnung (Blanko)</strong><small>Veranstaltung nicht im WebTool</small></span>
+          </button>
+          <button type="button" class="avk-quick-tile avk-quick-claim" (click)="showClimbingClaim.set(true)">
+            <i class="pi pi-calculator" aria-hidden="true"></i>
+            <span><strong>Abrechnung Kletterschule</strong><small>Honorar nach Preisliste</small></span>
+          </button>
+        </div>
+      </div>
     }
   </div>
 
+  <!-- Darunter die Module untereinander, wie bisher -->
   @if (showMyEvents()) {
     <div class="avk-dashboard-my">
-      <p-card subheader="Meine Touren">
+      <p-card>
+        <h2 class="avk-card-title">Meine Touren</h2>
         @if (myTours().length) {
           <ul class="avk-my-events">
             @for (row of myTours(); track row.id) {
@@ -119,7 +91,8 @@
         }
       </p-card>
 
-      <p-card subheader="Meine Kurse">
+      <p-card>
+        <h2 class="avk-card-title">Meine Kurse</h2>
         @if (myInstructions().length) {
           <ul class="avk-my-events">
             @for (row of myInstructions(); track row.id) {
@@ -141,23 +114,23 @@
   }
 
   @if (showMyClaims()) {
-    <avk-my-claims-panel class="avk-dashboard-my-claims" />
+    <avk-my-claims-panel class="avk-dashboard-module" />
   }
 
   @if (isLoggedIn()) {
-    <avk-requirement-panel class="avk-dashboard-requirements" />
+    <avk-requirement-panel class="avk-dashboard-module" />
   }
 
   @if (showClaims()) {
-    <avk-claims-panel class="avk-dashboard-claims" />
+    <avk-claims-panel class="avk-dashboard-module" />
   }
 
   @if (canAskForSupport()) {
-    <avk-support-box class="avk-dashboard-support" />
+    <avk-support-box class="avk-dashboard-module" />
   }
 
   @if (isAdministrator()) {
-    <avk-beta-panel class="avk-dashboard-beta" />
+    <avk-beta-panel class="avk-dashboard-module" />
   }
 </section>
 

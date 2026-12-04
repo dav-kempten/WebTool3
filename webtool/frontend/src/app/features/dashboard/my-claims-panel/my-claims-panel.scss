@@ -1,5 +1,6 @@
 :host {
   display: block;
+  container-type: inline-size;
 }
 
 .avk-my-claims-head {
@@ -10,13 +11,13 @@
 
   h2 {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: 1.4rem;
   }
 }
 
 h3 {
   margin: 1rem 0 0.25rem;
-  font-size: 0.95rem;
+  font-size: 1.05rem;
 }
 
 // Jeder Abschnitt klappt über seine Überschrift ein.
@@ -32,7 +33,7 @@ h3 {
   cursor: pointer;
 
   .pi {
-    font-size: 0.8rem;
+    font-size: 0.9rem;
   }
 
   .avk-my-claims-muted {
@@ -44,7 +45,7 @@ h3 {
   min-width: 1.4rem;
   padding: 0 0.4rem;
   border-radius: 999px;
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   font-weight: 600;
   text-align: center;
   background: var(--p-content-hover-background, #f1f5f9);
@@ -52,7 +53,7 @@ h3 {
 
 .avk-my-claims-sub,
 .avk-my-claims-muted {
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   opacity: 0.75;
 }
 
@@ -63,10 +64,10 @@ h3 {
 
   li {
     display: grid;
-    grid-template-columns: minmax(12rem, 2fr) minmax(10rem, 1.2fr) 8rem 10rem;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 0.25rem 0.75rem;
     align-items: center;
-    padding: 0.4rem 0;
+    padding: 0.6rem 0;
     border-bottom: 1px solid var(--p-content-border-color, #e2e8f0);
 
     &:last-child {
@@ -77,6 +78,13 @@ h3 {
       justify-self: end;
     }
   }
+}
+
+// Titel oben, Art, Datum, Fassung und Betrag klein darunter.
+.avk-my-claims-main {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
 }
 
 .avk-my-claims-event {
@@ -107,13 +115,13 @@ a.avk-my-claims-event:hover span:last-child {
   margin: 0;
   padding: 0.4rem 0.6rem;
   border-radius: 4px;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   background: var(--p-message-warn-background, #fff7ed);
   color: var(--p-message-warn-color, #9a3412);
 }
 
-@media (max-width: 720px) {
+@container (max-width: 32rem) {
   .avk-my-claims-list li {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 }

@@ -17,20 +17,22 @@
       <ul class="avk-my-claims-list">
         @for (row of pending(); track row.kind + row.id) {
           <li>
-            @if (link(row); as route) {
-              <a [routerLink]="route" class="avk-my-claims-event">
-                <span class="avk-my-claims-ref">{{ row.reference }}</span>
-                <span>{{ row.title }}</span>
-              </a>
-            } @else {
-              <span class="avk-my-claims-event">
-                <span class="avk-my-claims-ref">{{ row.reference }}</span>
-                <span>{{ row.title }}</span>
+            <div class="avk-my-claims-main">
+              @if (link(row); as route) {
+                <a [routerLink]="route" class="avk-my-claims-event">
+                  <span class="avk-my-claims-ref">{{ row.reference }}</span>
+                  <span>{{ row.title }}</span>
+                </a>
+              } @else {
+                <span class="avk-my-claims-event">
+                  <span class="avk-my-claims-ref">{{ row.reference }}</span>
+                  <span>{{ row.title }}</span>
+                </span>
+              }
+              <span class="avk-my-claims-muted">
+                {{ kindLabel(row.kind) }} · {{ row.startDate | date: 'dd.MM.yyyy' }} · {{ row.stateName }}
               </span>
-            }
-            <span class="avk-my-claims-muted">
-              {{ kindLabel(row.kind) }} · {{ row.startDate | date: 'dd.MM.yyyy' }} · {{ row.stateName }}
-            </span>
+            </div>
             <span></span>
             <p-button label="Abrechnen" icon="pi pi-calculator" size="small" [outlined]="true" (onClick)="claim(row)" />
           </li>
@@ -50,13 +52,15 @@
       <ul class="avk-my-claims-list">
         @for (s of submitted(); track s.id) {
           <li>
-            <span class="avk-my-claims-event">
-              <span class="avk-my-claims-ref">{{ s.reference || (s.kind === 'climbing' ? 'Kletterschule' : 'Blanko') }}</span>
-              <span>{{ s.title }}</span>
-            </span>
-            <span class="avk-my-claims-muted">
-              Fassung {{ s.version }} · {{ s.confirmed | date: 'dd.MM.yyyy' }} · {{ euro(s.total) }}
-            </span>
+            <div class="avk-my-claims-main">
+              <span class="avk-my-claims-event">
+                <span class="avk-my-claims-ref">{{ s.reference || (s.kind === 'climbing' ? 'Kletterschule' : 'Blanko') }}</span>
+                <span>{{ s.title }}</span>
+              </span>
+              <span class="avk-my-claims-muted">
+                Fassung {{ s.version }} · eingereicht {{ s.confirmed | date: 'dd.MM.yyyy' }} · {{ euro(s.total) }}
+              </span>
+            </div>
             <p-tag [value]="stage(s).label" [severity]="stage(s).severity" />
             @if (canCorrect(s)) {
               <p-button label="Korrigieren" icon="pi pi-pencil" size="small"
@@ -89,13 +93,15 @@
       <ul class="avk-my-claims-list">
         @for (s of paid(); track s.id) {
           <li>
-            <span class="avk-my-claims-event">
-              <span class="avk-my-claims-ref">{{ s.reference || (s.kind === 'climbing' ? 'Kletterschule' : 'Blanko') }}</span>
-              <span>{{ s.title }}</span>
-            </span>
-            <span class="avk-my-claims-muted">
-              Fassung {{ s.version }} · ausgezahlt {{ s.paid | date: 'dd.MM.yyyy' }} · {{ euro(s.total) }}
-            </span>
+            <div class="avk-my-claims-main">
+              <span class="avk-my-claims-event">
+                <span class="avk-my-claims-ref">{{ s.reference || (s.kind === 'climbing' ? 'Kletterschule' : 'Blanko') }}</span>
+                <span>{{ s.title }}</span>
+              </span>
+              <span class="avk-my-claims-muted">
+                Fassung {{ s.version }} · ausgezahlt {{ s.paid | date: 'dd.MM.yyyy' }} · {{ euro(s.total) }}
+              </span>
+            </div>
             <p-tag [value]="stage(s).label" [severity]="stage(s).severity" />
             <p-button label="PDF" icon="pi pi-file-pdf" size="small" severity="secondary" [text]="true"
                       (onClick)="download(s)" />

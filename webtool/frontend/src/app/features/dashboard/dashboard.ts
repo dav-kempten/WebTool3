@@ -27,6 +27,8 @@ interface DashboardTile {
   icon: string;
   link: string;
   description: string;
+  /** Nur für Geschäftsstelle und Administration. */
+  officeOnly?: boolean;
 }
 
 interface MyEventRow {
@@ -75,6 +77,7 @@ export class Dashboard {
   private features = inject(FeatureService);
 
   readonly user = this.auth.user;
+  readonly today = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   readonly isLoggedIn = this.auth.isLoggedIn;
 
   /** Guides may create too — the new event is then assigned to them. */
@@ -111,6 +114,11 @@ export class Dashboard {
 
   /** Das Blanko-Formular, für Abrechnungen ohne Veranstaltung im WebTool. */
   readonly canBlankClaim = computed(() => this.canCreate() && this.features.isEnabled(FeatureKey.claim));
+
+  /** Die Kacheln im Schnellzugriff, die diese Person sieht: "Events" nur Geschäftsstelle und Administration. */
+  readonly visibleTiles = computed(() =>
+    this.tiles.filter((tile) => !tile.officeOnly || this.auth.isOfficeOrAbove()),
+  );
 
   readonly showCreateTour = signal(false);
   readonly showCreateInstruction = signal(false);
@@ -240,6 +248,7 @@ export class Dashboard {
       icon: 'pi pi-bookmark',
       link: '/events',
       description: 'Events verwalten.',
+      officeOnly: true,
     },
   ];
 }

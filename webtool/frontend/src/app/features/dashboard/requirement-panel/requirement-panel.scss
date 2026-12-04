@@ -2,6 +2,7 @@
 // Themes dieselben Werte -- sie tragen die Bedeutung nie allein, neben jeder
 // Farbe steht ein Icon und ein Text.
 :host {
+  container-type: inline-size;
   display: block;
   --avk-req-met: #0ca30c;
   --avk-req-short: #fab219;
@@ -23,7 +24,7 @@
 
   h2 {
     margin: 0 0 0.25rem;
-    font-size: 1.15rem;
+    font-size: 1.4rem;
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -31,7 +32,7 @@
 
   p {
     margin: 0;
-    font-size: 0.9rem;
+    font-size: 1rem;
     opacity: 0.75;
   }
 }
@@ -45,7 +46,7 @@
   border: 1px solid var(--p-primary-color, #10b981);
   border-radius: 999px;
   color: var(--p-primary-color, #10b981);
-  font-size: 0.7rem;
+  font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -98,7 +99,7 @@
 }
 
 .avk-req-chevron {
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   opacity: 0.6;
   transition: transform 0.15s ease;
 
@@ -112,7 +113,7 @@
 }
 
 .avk-req-section-summary {
-  font-size: 0.9rem;
+  font-size: 1rem;
   opacity: 0.75;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -121,7 +122,7 @@
 
 .avk-req-section-note {
   white-space: nowrap;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   font-weight: 600;
 
   .avk-req-section[data-status='met'] & {
@@ -207,7 +208,7 @@
 }
 
 .avk-req-total-note {
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   opacity: 0.75;
 }
 
@@ -226,7 +227,7 @@
 
   h3 {
     margin: 0 0 0.5rem;
-    font-size: 0.8rem;
+    font-size: 0.9rem;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     opacity: 0.6;
@@ -252,7 +253,7 @@
   }
 
   i {
-    font-size: 0.85rem;
+    font-size: 0.95rem;
   }
 
   li[data-status='met'] i {
@@ -313,7 +314,7 @@
 .avk-req-count {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  font-size: 0.9rem;
+  font-size: 1rem;
   opacity: 0.85;
 
   strong {
@@ -323,7 +324,7 @@
 
 .avk-req-note {
   white-space: nowrap;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   text-align: right;
   opacity: 0.75;
 }
@@ -332,7 +333,7 @@
 
 .avk-req-unplanned {
   margin-top: 0.5rem;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
 
   summary {
     cursor: pointer;
@@ -365,7 +366,7 @@
   margin: 1rem 0 0;
   padding: 0.75rem 0.25rem 0;
   border-top: 1px solid var(--avk-req-track);
-  font-size: 0.8rem;
+  font-size: 0.9rem;
   opacity: 0.8;
 
   li {
@@ -390,7 +391,7 @@
 // Schmale Schirme: Balken und Notiz brauchen eine eigene Zeile. Der Umbruch
 // kommt früh, weil Kursnamen wie "GK Schneeschuhbergsteigen" sonst in der
 // Namensspalte abgeschnitten werden.
-@media (max-width: 820px) {
+@container (max-width: 820px) {
   .avk-req-rows li {
     grid-template-columns: 1.25rem 1fr auto;
     row-gap: 0.25rem;
