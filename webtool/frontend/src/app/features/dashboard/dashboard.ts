@@ -98,9 +98,15 @@ export class Dashboard {
     () => this.auth.isOfficeOrAbove() && this.features.isEnabled(FeatureKey.claim),
   );
 
-  /** "Meine Abrechnungen": für alle, die selbst Touren oder Kurse leiten oder begleiten. */
+  /**
+   * "Meine Abrechnungen": für Trainer, die selbst Touren oder Kurse leiten oder
+   * begleiten. Geschäftsstelle und Administratoren haben dafür "Abrechnungen".
+   */
   readonly showMyClaims = computed(
-    () => this.auth.permission().guideId != null && this.features.isEnabled(FeatureKey.claim),
+    () =>
+      this.auth.permission().guideId != null &&
+      !this.auth.isOfficeOrAbove() &&
+      this.features.isEnabled(FeatureKey.claim),
   );
 
   /** Das Blanko-Formular, für Abrechnungen ohne Veranstaltung im WebTool. */
