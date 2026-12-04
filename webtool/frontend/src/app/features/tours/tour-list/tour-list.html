@@ -28,7 +28,7 @@
     [rowsPerPageOptions]="[20, 50, 100]"
     [globalFilterFields]="['reference', 'title', 'guide']"
     dataKey="id"
-    styleClass="p-datatable-sm p-datatable-striped"
+    styleClass="p-datatable-sm p-datatable-striped avk-stack-table"
   >
     <ng-template #caption>
       <div class="avk-table-caption">
@@ -69,18 +69,18 @@
 
     <ng-template #body let-tour>
       <tr [class.avk-row-foreign]="tour.foreign">
-        <td (click)="selectTour(tour)" class="avk-link-cell">{{ tour.reference }}</td>
-        <td (click)="selectTour(tour)" class="avk-link-cell">
+        <td (click)="selectTour(tour)" class="avk-link-cell avk-cell-ref">{{ tour.reference }}</td>
+        <td (click)="selectTour(tour)" class="avk-link-cell avk-cell-date">
           {{ tour.startDate | date: 'dd.MM.yyyy' }}
           @if (tour.endDate) {
             – {{ tour.endDate | date: 'dd.MM.yyyy' }}
           }
         </td>
-        <td (click)="selectTour(tour)" class="avk-link-cell">{{ tour.title }}</td>
-        <td>{{ tour.guide }}</td>
-        <td>{{ tour.stateName }}</td>
+        <td (click)="selectTour(tour)" class="avk-link-cell avk-cell-title">{{ tour.title }}</td>
+        <td class="avk-cell-guide">{{ tour.guide }}</td>
+        <td class="avk-cell-state">{{ tour.stateName }}</td>
         <!-- <td class="avk-center-cell">{{ tour.minQuantity }} | {{ tour.curQuantity }} | {{ tour.maxQuantity }}</td> -->
-        <td>
+        <td class="avk-cell-actions">
           <div class="avk-row-actions">
             @if (canModify(tour)) {
               <p-button

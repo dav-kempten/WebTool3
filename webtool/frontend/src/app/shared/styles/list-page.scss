@@ -121,3 +121,165 @@
 .avk-error-text {
   color: var(--p-red-500, #ef4444);
 }
+
+/*
+ * Handy: Werkzeugleiste und Filter untereinander in voller Breite. Tabellen
+ * mit "avk-stack-table" (Touren, Kurse) werden zu Karten – Code und Datum
+ * oben, der Titel fett, darunter Leitung und Status, dann die Knöpfe. Die
+ * Zellen tragen dafür avk-cell-ref/-date/-title/-guide/-state/-actions.
+ */
+@media (max-width: 640px) {
+  .avk-list-toolbar {
+    flex-wrap: wrap;
+    gap: 0.6rem;
+
+    p-selectbutton {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    .avk-spacer {
+      display: none;
+    }
+
+    p-button {
+      width: 100%;
+    }
+  }
+
+  :host ::ng-deep .avk-list-toolbar {
+    .p-selectbutton {
+      display: flex;
+      width: 100%;
+    }
+
+    .p-selectbutton .p-togglebutton {
+      flex: 1 1 auto;
+    }
+
+    p-button .p-button {
+      width: 100%;
+    }
+  }
+
+  .avk-table-caption {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.6rem;
+
+    input {
+      min-width: 0;
+      width: 100%;
+    }
+  }
+
+  :host ::ng-deep .avk-table-caption {
+    p-iconfield,
+    p-select,
+    .p-select {
+      width: 100%;
+    }
+  }
+
+  :host ::ng-deep .avk-stack-table {
+    .p-datatable-header {
+      padding: 0.75rem;
+    }
+
+    .p-datatable-table,
+    .p-datatable-tbody {
+      display: block;
+      width: 100%;
+    }
+
+    .p-datatable-thead {
+      display: none;
+    }
+
+    .p-datatable-tbody > tr {
+      display: grid;
+      // Drei Spalten, damit ein langer Zeitraum oben nicht die Leitung in der
+      // dritten Zeile zusammendrückt.
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        'ref date date'
+        'title title title'
+        'guide guide state'
+        'actions actions actions';
+      column-gap: 0.75rem;
+      padding: 0.8rem 0.9rem;
+      border-bottom: 1px solid var(--p-content-border-color, #e5e7eb);
+    }
+
+    .p-datatable-tbody > tr > td {
+      display: block;
+      height: auto;
+      padding: 0;
+      border: none;
+      background: transparent;
+    }
+
+    .p-datatable-tbody > tr:hover > td {
+      background: transparent;
+    }
+
+    .avk-cell-ref {
+      grid-area: ref;
+      font-weight: 600;
+      color: var(--p-primary-color, #10b981);
+    }
+
+    .avk-cell-date {
+      grid-area: date;
+      justify-self: end;
+      opacity: 0.75;
+      white-space: nowrap;
+    }
+
+    .avk-cell-title {
+      grid-area: title;
+      margin-top: 0.2rem;
+      font-weight: 600;
+      font-size: 1.05rem;
+    }
+
+    // Leitung links, Status rechts in einer Zeile.
+    .avk-cell-guide,
+    .avk-cell-state {
+      margin-top: 0.15rem;
+      font-size: 0.95rem;
+      opacity: 0.75;
+    }
+
+    .avk-cell-guide {
+      grid-area: guide;
+    }
+
+    .avk-cell-state {
+      grid-area: state;
+      justify-self: end;
+    }
+
+    .avk-cell-actions {
+      grid-area: actions;
+
+      .avk-row-actions {
+        flex-wrap: wrap;
+        margin-top: 0.6rem;
+      }
+
+      .avk-row-actions:empty {
+        display: none;
+      }
+    }
+
+    .avk-empty {
+      grid-column: 1 / -1;
+    }
+
+    .p-datatable-paginator-bottom .p-paginator {
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+  }
+}

@@ -51,40 +51,52 @@
 }
 
 /*
- * Handy: das Logo links, rechts nur noch Abmelden als Symbol und das Menü.
- * Name und Brotkrumen haben keinen Platz; wer angemeldet ist, steht im Menü
- * unter dem Pfeil neben Abmelden.
+ * Schmalere Bildschirme. Die volle Leiste mit Namen braucht für die
+ * Geschäftsstelle rund 1330px. Darunter wandert der Name in das Menü unter
+ * dem Pfeil neben Abmelden, das nur noch sein Symbol zeigt; ab 1280px
+ * abwärts fallen die Symbole der Menüpunkte weg, und unter 1100px (siehe
+ * breakpoint in main-menu.html) übernimmt das Menü hinter dem Burger.
  */
+@media (max-width: 1400px) {
+  .avk-user {
+    display: none;
+  }
+
+  :host ::ng-deep .p-splitbutton-button .p-button-label {
+    display: none;
+  }
+}
+
+@media (max-width: 1280px) {
+  :host ::ng-deep .p-menubar:not(.p-menubar-mobile) .p-menubar-root-list > .p-menubar-item .p-menubar-item-icon {
+    display: none;
+  }
+}
+
+/* Mit Burger: Logo links, rechts Abmelden und ganz außen das Menü. */
+:host ::ng-deep .p-menubar.p-menubar-mobile {
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+
+  .p-menubar-end {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .p-menubar-button {
+    order: 2;
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+}
+
+/* Handy: auch die Brotkrumen haben keinen Platz mehr. */
 @media (max-width: 640px) {
   .avk-brand {
     padding-right: 0.5rem;
   }
 
-  .avk-user {
-    display: none;
-  }
-
   avk-breadcrumb-bar {
     display: none;
-  }
-
-  :host ::ng-deep .p-menubar.p-menubar-mobile {
-    flex-wrap: nowrap;
-    gap: 0.25rem;
-
-    .p-menubar-end {
-      order: 1;
-      margin-left: auto;
-    }
-
-    .p-menubar-button {
-      order: 2;
-      width: 2.5rem;
-      height: 2.5rem;
-    }
-
-    .p-splitbutton-button .p-button-label {
-      display: none;
-    }
   }
 }
