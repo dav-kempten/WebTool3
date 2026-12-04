@@ -15,6 +15,22 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.1.0',
+    changes: [
+      'Abrechnung im WebTool: Durchgeführte oder verschobene Touren und Kurse rechnest du direkt aus der Liste ab. Du bestätigst deine Angaben mit einem Code, den du per E-Mail bekommst; das fertige PDF geht an die Geschäftsstelle und an dich. Eine Unterschrift auf Papier ist nicht mehr nötig, eine IBAN aber Pflicht.',
+      'Belege (Fotos oder PDFs) lädst du direkt im Abrechnungsdialog hoch, sie werden an das PDF angehängt. Für eine Übernachtung über 25 €, Bahn/ÖPNV und Sonstiges ist ein Beleg nötig.',
+      'Auch Teammitglieder können Touren und Kurse bearbeiten und abrechnen, nicht nur die Leitung.',
+      'Auf dem Dashboard gibt es unter „Abrechnen“ das Blanko-Formular für alles, was nicht in den Listen steht, und das Formular für die Kletterschule. Die Kletterschule rechnet nach der Preisliste ab, nicht nach Tagen und Fahrtkosten.',
+      'Die Karte „Meine Abrechnungen“ zeigt dir, was noch abzurechnen ist, was eingereicht und was schon ausgezahlt ist. Eine Korrektur startet mit deinen bisherigen Angaben, die alte Fassung bleibt erhalten.',
+      'Auch Gruppentermine lassen sich abrechnen, mit den Sätzen für Touren. Events brauchen keine Abrechnung.',
+      'Für die Geschäftsstelle: Der neue Reiter „Abrechnungen“ führt jede Abrechnung von „Eingereicht“ über „In Bearbeitung“ und „Rückfrage“ bis „Geprüft“ und „Ausgezahlt“, mit Notizen, Verlauf und CSV-Export. Die Sätze und die Preisliste der Kletterschule pflegt sie im Admin unter „Abrechnung“.',
+      'Events haben einen eigenen Bereich. Anlegen und bearbeiten kann sie nur die Geschäftsstelle.',
+      'Das Dashboard ist neu geordnet: oben der Schnellzugriff, darunter „Neu anlegen“ und „Abrechnen“, dann die Module. „Meine Touren“ und „Meine Kurse“ zeigen jetzt alle eigenen Termine, auch durchgeführte; Termine aus dem Team tragen den Hinweis „Team“.',
+      'Das WebTool passt jetzt auf das Handy: Dashboard, Kopfzeile und alle Listen ordnen sich auf schmalen Bildschirmen als Karten an, nichts scrollt mehr zur Seite.',
+      'Die Support-Box auf dem Dashboard sehen nur noch Trainer. In der Menüleiste steht jetzt das DAV-Zeichen aus dem Sektionslogo.',
+    ],
+  },
+  {
     version: '3.0.1',
     changes: [
       'Anmelden geht jetzt über eine eigene Anmeldeseite: Trainer mit ihrer Mitgliedsnummer (so wie sie auf dem DAV-Ausweis steht, mit „/“ oder „-“), die Geschäftsstelle mit Benutzername und Passwort. Danach geht es zum Dashboard oder zu der Seite, die ein Link geöffnet hat. Oben rechts steht, wer angemeldet ist und in welcher Rolle.',
