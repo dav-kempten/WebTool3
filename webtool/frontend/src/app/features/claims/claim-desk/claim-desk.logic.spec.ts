@@ -43,6 +43,8 @@ describe('matchesFilter', () => {
     expect(matchesFilter(blank, { ...DEFAULT_FILTER, kind: 'tour' })).toBe(false);
     expect(matchesFilter(blank, { ...DEFAULT_FILTER, kind: 'blank' })).toBe(true);
     expect(matchesFilter(row({ kind: 'course' }), { ...DEFAULT_FILTER, kind: 'course' })).toBe(true);
+    expect(matchesFilter(row({ kind: 'session' }), { ...DEFAULT_FILTER, kind: 'session' })).toBe(true);
+    expect(matchesFilter(row({ kind: 'session' }), { ...DEFAULT_FILTER, kind: 'tour' })).toBe(false);
   });
 
   it('filters by season and by text, case-insensitively', () => {

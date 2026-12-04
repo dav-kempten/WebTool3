@@ -11,11 +11,20 @@
     <ul class="avk-my-claims-list">
       @for (row of pending(); track row.kind + row.id) {
         <li>
-          <a [routerLink]="link(row)" class="avk-my-claims-event">
-            <span class="avk-my-claims-ref">{{ row.reference }}</span>
-            <span>{{ row.title }}</span>
-          </a>
-          <span class="avk-my-claims-muted">{{ row.startDate | date: 'dd.MM.yyyy' }} · {{ row.stateName }}</span>
+          @if (link(row); as route) {
+            <a [routerLink]="route" class="avk-my-claims-event">
+              <span class="avk-my-claims-ref">{{ row.reference }}</span>
+              <span>{{ row.title }}</span>
+            </a>
+          } @else {
+            <span class="avk-my-claims-event">
+              <span class="avk-my-claims-ref">{{ row.reference }}</span>
+              <span>{{ row.title }}</span>
+            </span>
+          }
+          <span class="avk-my-claims-muted">
+            {{ kindLabel(row.kind) }} · {{ row.startDate | date: 'dd.MM.yyyy' }} · {{ row.stateName }}
+          </span>
           <span></span>
           <p-button label="Abrechnen" icon="pi pi-calculator" size="small" [outlined]="true" (onClick)="claim(row)" />
         </li>

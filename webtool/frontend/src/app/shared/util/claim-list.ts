@@ -1,4 +1,4 @@
-import { ClaimStage, ClaimSubmission } from '../../models/claim';
+import { ClaimEventKind, ClaimStage, ClaimSubmission } from '../../models/claim';
 import { States } from '../../models/value';
 
 /**
@@ -10,11 +10,11 @@ export function claimableState(stateId: number | null | undefined): boolean {
 }
 
 /**
- * Zu welchen Touren bzw. Kursen der Nutzer selbst eine gültige (nicht
+ * Zu welchen Touren, Kursen bzw. Gruppenterminen der Nutzer selbst eine gültige (nicht
  * ersetzte) Abrechnung eingereicht hat, und wie weit sie ist -- für
  * "Abgerechnet" und "Rückfrage" in den Listen.
  */
-export function claimStages(list: ClaimSubmission[], kind: 'tour' | 'course'): ReadonlyMap<number, ClaimStage> {
+export function claimStages(list: ClaimSubmission[], kind: ClaimEventKind): ReadonlyMap<number, ClaimStage> {
   return new Map(
     list
       .filter((s) => !s.blank && s.kind === kind && s.status === 'submitted' && s.eventId != null)

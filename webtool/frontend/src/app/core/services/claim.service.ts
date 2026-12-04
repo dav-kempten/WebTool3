@@ -98,6 +98,9 @@ export class ClaimService {
     if (filter.instruction != null) {
       params = params.set('instruction', filter.instruction);
     }
+    if (filter.session != null) {
+      params = params.set('session', filter.session);
+    }
     if (filter.blank) {
       params = params.set('blank', 1);
     }

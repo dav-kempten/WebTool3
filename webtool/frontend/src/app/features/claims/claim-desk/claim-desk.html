@@ -174,7 +174,7 @@
         @if (link(row); as target) {
           <a [routerLink]="target" class="avk-desk-link">
             <i class="pi pi-external-link" aria-hidden="true"></i>
-            {{ row.kind === 'tour' ? 'Tour' : 'Kurs' }} öffnen
+            {{ kindName(row) }} öffnen
           </a>
         }
       </section>

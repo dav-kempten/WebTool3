@@ -8,6 +8,7 @@ from server.models.tour import Tour
 from server.models.requirement import Requirement
 from server.models.equipment import Equipment
 from server.models.calendar import Calendar, Anniversary, Vacation
+from server.models.claim import ClaimRates
 from server.user_admin import UserAdmin
 from server.event_admin import InstructionAdmin, TourAdmin
 from server.inlines import RoleInline
@@ -95,3 +96,31 @@ admin.site.register(Topic)
 
 # Saisonplanung
 admin.site.register(Requirement, RequirementAdmin)
+
+
+# Abrechnung: die Sätze, ein Stand je "gültig ab" (server/claims.py).
+class ClaimRatesAdmin(admin.ModelAdmin):
+    list_display = ('valid_from', 'name', 'tour_short', 'tour_long', 'night_flat', 'km_car')
+    fieldsets = (
+        (None, {
+            'fields': ('valid_from', 'name'),
+            'description': 'Jede Abrechnung rechnet mit dem Stand, der am Tag der Veranstaltung galt. '
+                           'Für eine Änderung der Sätze bitte einen neuen Stand mit neuem „Gültig ab“ anlegen '
+                           '(„Sichern als neu“) statt diesen zu ändern – so bleiben frühere Abrechnungen '
+                           'nachvollziehbar. Gruppentermine rechnen mit den Sätzen der Touren.',
+        }),
+        ('Tourenbetrieb und Gruppentermine', {'fields': (('tour_short', 'tour_long'),)}),
+        ('Ausbildung (Kurse) nach Kategorie', {'fields': (
+            ('course_1_hourly', 'course_1_short', 'course_1_long'),
+            ('course_2_hourly', 'course_2_short', 'course_2_long'),
+            ('course_3_hourly', 'course_3_short', 'course_3_long'),
+            ('course_4_hourly', 'course_4_short', 'course_4_long'),
+            'preliminary',
+        )}),
+        ('Übernachtung', {'fields': (('night_flat', 'night_max'),)}),
+        ('Fahrtkosten', {'fields': (('km_car', 'km_bike', 'km_passenger'), ('bahncard25', 'bahncard50'))}),
+    )
+    save_as = True
+
+
+admin.site.register(ClaimRates, ClaimRatesAdmin)

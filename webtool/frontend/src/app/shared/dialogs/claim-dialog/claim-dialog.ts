@@ -125,7 +125,15 @@ export class ClaimDialog {
   readonly eventKinds = [
     { value: 'tour', label: 'Tour' },
     { value: 'course', label: 'Kurs' },
+    { value: 'session', label: 'Gruppentermin' },
   ];
+  /** Gruppentermine rechnen mit den Sätzen der Touren. */
+  readonly isSession = computed(() =>
+    this.isBlank() ? this.claim()?.eventKind === 'session' : this.defaults()?.kind === 'session',
+  );
+  readonly kindText = computed(() =>
+    this.isCourse() ? 'Kurs' : this.isSession() ? 'Gruppentermin (Sätze wie Tourenbetrieb)' : 'Tourenbetrieb',
+  );
   /** Frühere eigene Blanko-Abrechnungen, die eine Korrektur ersetzen kann. */
   readonly replaceOptions = computed(() => [
     { value: null, label: 'Neue Abrechnung' },
@@ -180,11 +188,17 @@ export class ClaimDialog {
     { value: 'day', label: 'Kurstag' },
     { value: 'preliminary', label: 'Vorbespr.' },
   ];
-  readonly bahncards = [
-    { value: 'none', label: 'ohne BahnCard' },
-    { value: 'bc25', label: 'BahnCard 25 (× 105 %)' },
-    { value: 'bc50', label: 'BahnCard 50 (× 110 %)' },
-  ];
+  /** Der Zuschlag kommt aus dem Stand der Sätze (Django-Admin "Abrechnungssätze"). */
+  readonly bahncards = computed(() => {
+    const rates = this.defaults()?.rates;
+    const percent = (factor: string | undefined, fallback: number) =>
+      Math.round(Number(factor ?? fallback) * 100);
+    return [
+      { value: 'none', label: 'ohne BahnCard' },
+      { value: 'bc25', label: `BahnCard 25 (× ${percent(rates?.bahncard25, 1.05)} %)` },
+      { value: 'bc50', label: `BahnCard 50 (× ${percent(rates?.bahncard50, 1.1)} %)` },
+    ];
+  });
   /** Die Kategorie, die aus der Qualifikation der gewählten Person folgt. */
   readonly suggestedLevel = computed(() => {
     const claim = this.claim();
@@ -260,7 +274,15 @@ export class ClaimDialog {
         ),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((result) => this.result.set(result));
+      .subscribe((result) => {
+        this.result.set(result);
+        // Die Sätze richten sich nach dem Tag der Veranstaltung; ändert der sich
+        // (Blanko, andere Tage), zeigt der Dialog den passenden Stand an.
+        const rates = result?.rates;
+        if (rates && JSON.stringify(rates) !== JSON.stringify(this.defaults()?.rates)) {
+          this.defaults.update((d) => (d ? { ...d, rates } : d));
+        }
+      });
   }
 
   private load(): void {
@@ -457,7 +479,14 @@ export class ClaimDialog {
   private loadSubmissions(): void {
     const id = this.eventId();
     const kind = this.kind();
-    const filter = kind === 'blank' ? { blank: true } : kind === 'tours' ? { tour: id } : { instruction: id };
+    const filter =
+      kind === 'blank'
+        ? { blank: true }
+        : kind === 'tours'
+          ? { tour: id }
+          : kind === 'sessions'
+            ? { session: id }
+            : { instruction: id };
     this.claims.submissions(filter).subscribe({
       next: (list) => this.submissions.set(list),
       error: () => this.submissions.set([]),

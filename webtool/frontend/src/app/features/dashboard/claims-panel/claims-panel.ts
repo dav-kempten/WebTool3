@@ -5,7 +5,7 @@ import { RouterModule } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { ClaimService, claimError } from '../../../core/services/claim.service';
-import { ClaimSubmission, submissionStatus } from '../../../models/claim';
+import { ClaimSubmission, claimEventRoute, submissionStatus } from '../../../models/claim';
 
 /**
  * Eingereichte Abrechnungen für die Geschäftsstelle: standardmäßig die offenen
@@ -51,10 +51,7 @@ export class ClaimsPanel {
   }
 
   link(submission: ClaimSubmission): unknown[] | null {
-    if (submission.eventId == null) {
-      return null;
-    }
-    return [submission.kind === 'tour' ? '/tours' : '/instructions', submission.eventId];
+    return submission.blank ? null : claimEventRoute(submission.kind, submission.eventId);
   }
 
   status(submission: ClaimSubmission): string {

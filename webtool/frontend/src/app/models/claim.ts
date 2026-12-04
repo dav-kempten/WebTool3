@@ -5,11 +5,36 @@
  */
 
 /** URL-Segment der API, wie beim Ausdruck; 'blank' ist das Blanko-Formular ohne Veranstaltung. */
-export type ClaimKind = 'tours' | 'instructions' | 'blank';
+export type ClaimKind = 'tours' | 'instructions' | 'sessions' | 'blank';
+
+/** Was abgerechnet wird; Gruppentermine rechnen mit den Sätzen der Touren. */
+export type ClaimEventKind = 'tour' | 'course' | 'session';
+
+export const CLAIM_KIND_LABELS: Record<ClaimEventKind, string> = {
+  tour: 'Tour',
+  course: 'Kurs',
+  session: 'Gruppentermin',
+};
+
+/** Das URL-Segment der API zur Art der Abrechnung. */
+export function claimApiKind(kind: ClaimEventKind): ClaimKind {
+  return kind === 'tour' ? 'tours' : kind === 'course' ? 'instructions' : 'sessions';
+}
+
+/**
+ * Wohin ein Link auf die Veranstaltung führt. Durchgeführte Gruppentermine
+ * zeigen Liste und Detail nicht mehr an, daher für sie kein Link.
+ */
+export function claimEventRoute(kind: ClaimEventKind, id: number | null): unknown[] | null {
+  if (id == null || kind === 'session') {
+    return null;
+  }
+  return [kind === 'tour' ? '/tours' : '/instructions', id];
+}
 
 /** Was das Blanko-Formular statt der Veranstaltung abfragt. */
 export interface ClaimBlankEvent {
-  eventKind: 'tour' | 'course';
+  eventKind: ClaimEventKind;
   eventTitle: string;
   eventReference: string;
   eventPlace: string;
@@ -128,12 +153,15 @@ export interface ClaimRates {
   kmCar: string;
   kmBike: string;
   kmPassenger: string;
+  /** Faktor auf den Fahrpreis, z. B. "1.050". */
+  bahncard25?: string;
+  bahncard50?: string;
   leitfaden: string;
 }
 
 /** Vorbelegung aus den Daten der Veranstaltung (GET …/claim/). */
 export interface ClaimDefaults {
-  kind: 'tour' | 'course';
+  kind: ClaimEventKind;
   reference: string;
   title: string;
   date: string;
@@ -182,6 +210,8 @@ export interface ClaimResult {
   expenses: ClaimRow[];
   subtotals: { compensation: string; travel: string; expenses: string };
   total: string;
+  /** Der Stand der Sätze vom Tag der Veranstaltung (Django-Admin "Abrechnungssätze"). */
+  rates?: ClaimRates;
 }
 
 /** Die Eingaben aus der Vorbelegung. */
@@ -282,7 +312,7 @@ export function inputFromSubmitted(base: ClaimInput, data: Record<string, unknow
 /** Noch abzurechnen: eine eigene durchgeführte oder verschobene Tour bzw. ein Kurs. */
 export interface ClaimPendingEvent {
   id: number;
-  kind: 'tour' | 'course';
+  kind: ClaimEventKind;
   reference: string;
   title: string;
   startDate: string;
@@ -308,7 +338,7 @@ export interface ClaimCodeSent {
 /** Eine eingereichte Abrechnung (`/api/frontend/claims/`). */
 export interface ClaimSubmission {
   id: number;
-  kind: 'tour' | 'course';
+  kind: ClaimEventKind;
   blank: boolean;
   eventId: number | null;
   reference: string;
@@ -336,6 +366,7 @@ export interface ClaimSubmission {
 export interface ClaimSubmissionFilter {
   tour?: number;
   instruction?: number;
+  session?: number;
   /** Nur Blanko-Formulare. */
   blank?: boolean;
   /** Eingereicht und noch nicht ausgezahlt. */
@@ -367,7 +398,7 @@ export const OPEN_STAGES: ClaimStage[] = ['submitted', 'working', 'query', 'appr
 /** Eine Zeile im Reiter "Abrechnungen": die neueste Fassung eines Vorgangs. */
 export interface ClaimProcess {
   id: number;
-  kind: 'tour' | 'course';
+  kind: ClaimEventKind;
   blank: boolean;
   eventId: number | null;
   reference: string;

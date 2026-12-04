@@ -6,7 +6,16 @@ import { CardModule } from 'primeng/card';
 import { TagModule } from 'primeng/tag';
 import { ClaimService } from '../../../core/services/claim.service';
 import { ClaimDialog } from '../../../shared/dialogs/claim-dialog/claim-dialog';
-import { CLAIM_STAGES, ClaimKind, ClaimPendingEvent, ClaimSubmission } from '../../../models/claim';
+import {
+  CLAIM_KIND_LABELS,
+  CLAIM_STAGES,
+  ClaimEventKind,
+  ClaimKind,
+  ClaimPendingEvent,
+  ClaimSubmission,
+  claimApiKind,
+  claimEventRoute,
+} from '../../../models/claim';
 
 /** Was der Dialog öffnen soll: eine Tour, einen Kurs oder die Korrektur einer Blanko-Abrechnung. */
 interface DialogTarget {
@@ -55,7 +64,7 @@ export class MyClaimsPanel {
   }
 
   claim(row: ClaimPendingEvent): void {
-    this.open({ kind: row.kind === 'tour' ? 'tours' : 'instructions', id: row.id, correct: null });
+    this.open({ kind: claimApiKind(row.kind), id: row.id, correct: null });
   }
 
   /** Öffnet den Dialog mit den eingereichten Angaben und Belegen. */
@@ -63,7 +72,7 @@ export class MyClaimsPanel {
     if (s.blank) {
       this.open({ kind: 'blank', id: 0, correct: s.id });
     } else if (s.eventId != null) {
-      this.open({ kind: s.kind === 'tour' ? 'tours' : 'instructions', id: s.eventId, correct: null });
+      this.open({ kind: claimApiKind(s.kind), id: s.eventId, correct: null });
     }
   }
 
@@ -86,8 +95,13 @@ export class MyClaimsPanel {
     }
   }
 
-  link(row: { kind: 'tour' | 'course'; id: number }): unknown[] {
-    return [row.kind === 'tour' ? '/tours' : '/instructions', row.id];
+  /** Durchgeführte Gruppentermine zeigt das WebTool nicht mehr an: kein Link. */
+  link(row: { kind: ClaimEventKind; id: number }): unknown[] | null {
+    return claimEventRoute(row.kind, row.id);
+  }
+
+  kindLabel(kind: ClaimEventKind): string {
+    return CLAIM_KIND_LABELS[kind];
   }
 
   stage(s: ClaimSubmission): { label: string; severity: 'info' | 'warn' | 'success' | 'secondary' | 'contrast' } {

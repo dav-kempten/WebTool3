@@ -6,6 +6,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from server.models import Session, Collective, Season
+from server import claims, printouts, submissions
 from server.views.frontend import locks
 from server.serializers.client.activity import ActivitySerializer
 from server.serializers.frontend.sessions import SessionListSerializer, SessionSerializer
@@ -147,6 +148,30 @@ class SessionViewSet(mixins.CreateModelMixin, viewsets.GenericViewSet):
         response = Response(ActivitySerializer(instance.session, context=dict(request=request)).data)
         response['Cache-Control'] = 'no-store'
         return response
+
+    def claimed_session(self):
+        """
+        Der Gruppentermin für die Abrechnung. Anders als Liste und Detail auch
+        durchgeführte Termine -- gerade die werden abgerechnet. Wer abrechnen
+        darf, prüfen claims.respond und submissions.request_code.
+        """
+        try:
+            return Session.objects.filter(
+                deprecated=False, session__season__in=Season.visible('frontend'),
+            ).select_related('session', 'state', 'guide').get(pk=int(self.kwargs['pk']))
+        except (Session.DoesNotExist, ValueError):
+            raise Http404
+
+    @action(detail=True, methods=['get', 'post'], permission_classes=[permissions.IsAuthenticated],
+            renderer_classes=printouts.RENDERERS)
+    def claim(self, request, pk=None):
+        """Abrechnung: GET Vorbelegung, POST Vorschau (JSON) oder PDF, see server/claims.py."""
+        return claims.respond(request, self.claimed_session(), 'session')
+
+    @action(detail=True, methods=['post'], url_path='claim/submit', permission_classes=[permissions.IsAuthenticated])
+    def claim_submit(self, request, pk=None):
+        """Abrechnung einreichen: schickt den Bestätigungscode, see server/submissions.py."""
+        return submissions.request_code(request, self.claimed_session(), 'session')
 
     def destroy(self, request, pk=None, *args, **kwargs):
 

@@ -480,6 +480,25 @@ describe('ClaimDialog', () => {
       dialog.patch({ eventKind: 'course' });
       expect(dialog.isCourse()).toBe(true);
       expect(filters).toEqual([{ blank: true }]);
+
+      // Gruppentermine rechnen wie Touren.
+      dialog.patch({ eventKind: 'session' });
+      expect(dialog.isCourse()).toBe(false);
+      expect(dialog.isSession()).toBe(true);
+      expect(dialog.kindText()).toContain('Gruppentermin');
+    });
+
+    it('shows the rates of the event day once the preview brings them', () => {
+      const { fixture, dialog } = setup(false, false, 7, 'blank', BLANK);
+      expect(dialog.bahncards()[1].label).toBe('BahnCard 25 (× 105 %)');
+      // Die Vorschau nennt einen neueren Stand der Sätze.
+      const service = TestBed.inject(ClaimService) as unknown as { preview: unknown };
+      service.preview = () => of({ ...RESULT, rates: { ...BLANK.rates, tour: { short: '27', long: '45' }, bahncard25: '1.08' } });
+      dialog.patch({ eventTitle: 'Klettertreff' });
+      vi.advanceTimersByTime(400);
+      fixture.detectChanges();
+      expect(dialog.defaults()?.rates.tour.short).toBe('27');
+      expect(dialog.bahncards()[1].label).toBe('BahnCard 25 (× 108 %)');
     });
 
     it('submits only with a title and a begin', () => {

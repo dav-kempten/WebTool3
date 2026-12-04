@@ -22,7 +22,15 @@ import { AuthService } from '../../../core/services/auth.service';
 import { ClaimService, claimError } from '../../../core/services/claim.service';
 import { ClaimCountService } from '../../../core/services/claim-count.service';
 import { FeatureKey, FeatureService } from '../../../core/services/feature.service';
-import { CLAIM_STAGES, ClaimAction, ClaimHistory, ClaimProcess, ClaimStage } from '../../../models/claim';
+import {
+  CLAIM_KIND_LABELS,
+  CLAIM_STAGES,
+  ClaimAction,
+  ClaimHistory,
+  ClaimProcess,
+  ClaimStage,
+  claimEventRoute,
+} from '../../../models/claim';
 import {
   ACTION_BUTTONS,
   DEFAULT_FILTER,
@@ -83,6 +91,7 @@ export class ClaimDesk {
     { label: 'Alle', value: 'all' },
     { label: 'Touren', value: 'tour' },
     { label: 'Kurse', value: 'course' },
+    { label: 'Gruppentermine', value: 'session' },
     { label: 'Blanko', value: 'blank' },
   ];
   readonly stageOptions: { label: string; value: StageFilter }[] = [
@@ -149,8 +158,12 @@ export class ClaimDesk {
     return CLAIM_STAGES[stage].severity;
   }
 
+  kindName(row: ClaimProcess): string {
+    return CLAIM_KIND_LABELS[row.kind];
+  }
+
   kindLabel(row: ClaimProcess): string {
-    return (row.blank ? 'Blanko · ' : '') + (row.kind === 'tour' ? 'Tour' : 'Kurs');
+    return (row.blank ? 'Blanko · ' : '') + CLAIM_KIND_LABELS[row.kind];
   }
 
   euro(value: string | number): string {
@@ -158,10 +171,7 @@ export class ClaimDesk {
   }
 
   link(row: ClaimProcess): unknown[] | null {
-    if (row.eventId == null || row.blank) {
-      return null;
-    }
-    return [row.kind === 'tour' ? '/tours' : '/instructions', row.eventId];
+    return row.blank ? null : claimEventRoute(row.kind, row.eventId);
   }
 
   // --- Seitenpanel ---

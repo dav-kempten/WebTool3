@@ -26,6 +26,10 @@ from server import features
 LEITFADEN = 'Abrechnungsleitfaden der Sektion, Stand August 2025; Formular Version 1/2026'
 
 # --- Sätze ------------------------------------------------------------------
+#
+# Die Sätze pflegt die Geschäftsstelle im Django-Admin (Modell ClaimRates, ein
+# Stand je "gültig ab"); die Werte hier sind nur der Rückfall, solange es noch
+# keinen Stand gibt, und waren der erste (Migration 0064).
 
 #: Tourenbetrieb: Tagespauschale bis 6 Stunden / ab 6 Stunden.
 TOUR_SHORT = Decimal('25')
@@ -65,6 +69,75 @@ SHORT_HOURS = Decimal('3')
 LONG_HOURS = Decimal('6')
 
 CENT = Decimal('0.01')
+
+
+@dataclass(frozen=True)
+class Rates:
+    """Ein Stand der Sätze; Gruppentermine rechnen mit den Sätzen der Touren."""
+    name: str
+    tour_short: Decimal
+    tour_long: Decimal
+    #: Je Kategorie: Stundensatz bis 3 Std., Pauschale bis 6 Std., Pauschale ab 6 Std.
+    course: dict
+    preliminary: Decimal
+    night_flat: Decimal
+    night_max: Decimal
+    km_car: Decimal
+    km_bike: Decimal
+    km_passenger: Decimal
+    bahncard: dict
+
+
+DEFAULT_RATES = Rates(
+    name=LEITFADEN, tour_short=TOUR_SHORT, tour_long=TOUR_LONG, course=COURSE_RATES, preliminary=PRELIMINARY,
+    night_flat=NIGHT_FLAT, night_max=NIGHT_MAX, km_car=KM_CAR, km_bike=KM_BIKE, km_passenger=KM_PASSENGER,
+    bahncard=BAHNCARD,
+)
+
+
+def rates_from(stand):
+    return Rates(
+        name=stand.name, tour_short=stand.tour_short, tour_long=stand.tour_long,
+        course={level: (getattr(stand, f'course_{level}_hourly'), getattr(stand, f'course_{level}_short'),
+                        getattr(stand, f'course_{level}_long')) for level in (1, 2, 3, 4)},
+        preliminary=stand.preliminary, night_flat=stand.night_flat, night_max=stand.night_max,
+        km_car=stand.km_car, km_bike=stand.km_bike, km_passenger=stand.km_passenger,
+        bahncard={'none': Decimal('1'), 'bc25': stand.bahncard25, 'bc50': stand.bahncard50},
+    )
+
+
+def rates_on(day=None):
+    """
+    Der Stand, der an diesem Tag galt: der jüngste mit "gültig ab" an oder vor
+    dem Tag. Liegt der Tag vor dem ersten Stand, gilt der erste.
+    """
+    from server.models import ClaimRates
+
+    day = day or datetime.date.today()
+    stand = ClaimRates.objects.filter(valid_from__lte=day).order_by('-valid_from').first() \
+        or ClaimRates.objects.order_by('valid_from').first()
+    return rates_from(stand) if stand else DEFAULT_RATES
+
+
+def as_date(value):
+    if isinstance(value, datetime.date):
+        return value
+    try:
+        return datetime.date.fromisoformat(str(value)[:10])
+    except (TypeError, ValueError):
+        return None
+
+
+def claim_day(data):
+    """Der Tag, nach dem sich die Sätze richten: der erste abgerechnete Tag der Veranstaltung."""
+    days = [d for d in (as_date(day.get('date')) for day in data.get('days', [])) if d]
+    if days:
+        return min(days)
+    return as_date(data.get('eventBegin')) or as_date(data.get('invoiceDate')) or datetime.date.today()
+
+
+def rates_for(data):
+    return rates_on(claim_day(data))
 
 # --- Stufe aus der Qualifikation ---------------------------------------------
 
@@ -151,8 +224,9 @@ class Row:
 
 @dataclass
 class Claim:
-    kind: str  # 'tour' oder 'course'
+    kind: str  # 'tour', 'course' oder 'session'
     level: int
+    rates: Rates = DEFAULT_RATES
     #: Betrag je Tag in der Reihenfolge der Eingabe (für die Anzeige im Dialog).
     day_amounts: list = field(default_factory=list)
     night_amounts: list = field(default_factory=list)
@@ -169,13 +243,14 @@ class Claim:
         return money(self.sum(self.compensation) + self.sum(self.travel) + self.sum(self.expenses))
 
 
-def day_category(kind, level, hours, day_kind):
-    """(Kategorie, Satz, Betrag) eines Tages bzw. Termins."""
+def day_category(kind, level, hours, day_kind, rates=DEFAULT_RATES):
+    """(Kategorie, Satz, Betrag) eines Tages bzw. Termins; Gruppentermine wie Touren."""
     if kind == 'course' and day_kind == 'preliminary':
-        return 'preliminary', PRELIMINARY, PRELIMINARY
-    if kind == 'tour':
-        return ('short', TOUR_SHORT, TOUR_SHORT) if hours < LONG_HOURS else ('long', TOUR_LONG, TOUR_LONG)
-    hourly, short, long = COURSE_RATES[level]
+        return 'preliminary', rates.preliminary, rates.preliminary
+    if kind != 'course':
+        return ('short', rates.tour_short, rates.tour_short) if hours < LONG_HOURS \
+            else ('long', rates.tour_long, rates.tour_long)
+    hourly, short, long = rates.course[level]
     if hours <= SHORT_HOURS:
         return 'hourly', hourly, money(hourly * hours)
     if hours < LONG_HOURS:
@@ -183,56 +258,63 @@ def day_category(kind, level, hours, day_kind):
     return 'long', long, long
 
 
-def compute(data):
-    """Die Positionen aus den (korrigierten) Angaben des Dialogs, siehe ``ClaimInputSerializer``."""
+CATEGORY = {'tour': 'Tour', 'session': 'Gruppentermin'}
+
+
+def compute(data, rates=None):
+    """
+    Die Positionen aus den (korrigierten) Angaben des Dialogs, siehe
+    ``ClaimInputSerializer``, mit dem Stand der Sätze vom Tag der Veranstaltung.
+    """
     kind = data['kind']
     level = data.get('level') or 1
-    claim = Claim(kind=kind, level=level)
-    category = f'Kat. {LEVEL_ROMAN[level]}' if kind == 'course' else 'Tour'
+    rates = rates or rates_for(data)
+    claim = Claim(kind=kind, level=level, rates=rates)
+    category = f'Kat. {LEVEL_ROMAN[level]}' if kind == 'course' else CATEGORY[kind]
 
-    counts, hourly_hours, rates = Counter(), Decimal('0'), {}
+    counts, hourly_hours, day_rates = Counter(), Decimal('0'), {}
     for day in data.get('days', []):
         hours = Decimal(day['hours'])
-        key, rate, amount = day_category(kind, level, hours, day.get('kind', 'day'))
+        key, rate, amount = day_category(kind, level, hours, day.get('kind', 'day'), rates)
         claim.day_amounts.append(money(amount))
-        rates[key] = rate
+        day_rates[key] = rate
         if key == 'hourly':
             hourly_hours += hours
         else:
             counts[key] += 1
 
     if counts['long']:
-        claim.compensation.append(Row(f'{category} ab 6 Std.', euro_text(rates['long']), str(counts['long']),
-                                      money(rates['long'] * counts['long'])))
+        claim.compensation.append(Row(f'{category} ab 6 Std.', euro_text(day_rates['long']), str(counts['long']),
+                                      money(day_rates['long'] * counts['long'])))
     if counts['short']:
-        claim.compensation.append(Row(f'{category} bis 6 Std.', euro_text(rates['short']), str(counts['short']),
-                                      money(rates['short'] * counts['short'])))
+        claim.compensation.append(Row(f'{category} bis 6 Std.', euro_text(day_rates['short']), str(counts['short']),
+                                      money(day_rates['short'] * counts['short'])))
     if hourly_hours:
-        claim.compensation.append(Row(f'{category} bis 3 Std.', f'{euro_text(rates["hourly"])}/Std.',
-                                      f'{number_text(hourly_hours)} Std.', money(rates['hourly'] * hourly_hours)))
+        claim.compensation.append(Row(f'{category} bis 3 Std.', f'{euro_text(day_rates["hourly"])}/Std.',
+                                      f'{number_text(hourly_hours)} Std.', money(day_rates['hourly'] * hourly_hours)))
     if counts['preliminary']:
-        claim.compensation.append(Row('Vorbesprechung', euro_text(PRELIMINARY), str(counts['preliminary']),
-                                      money(PRELIMINARY * counts['preliminary'])))
+        claim.compensation.append(Row('Vorbesprechung', euro_text(rates.preliminary), str(counts['preliminary']),
+                                      money(rates.preliminary * counts['preliminary'])))
 
     flat_nights = 0
     for night in data.get('nights', []):
         receipt = night.get('receipt')
         if receipt is None:
             flat_nights += 1
-            claim.night_amounts.append(money(NIGHT_FLAT))
+            claim.night_amounts.append(money(rates.night_flat))
         else:
-            amount = min(money(receipt), NIGHT_MAX)
+            amount = min(money(receipt), rates.night_max)
             claim.night_amounts.append(amount)
-            note = f', max. {euro_text(NIGHT_MAX)}' if receipt > NIGHT_MAX else ''
+            note = f', max. {euro_text(rates.night_max)}' if receipt > rates.night_max else ''
             claim.compensation.append(Row('Nacht lt. Beleg', f'{euro_text(receipt)}{note}', '1', amount))
     if flat_nights:
-        claim.compensation.append(Row('Nacht pauschal', euro_text(NIGHT_FLAT), str(flat_nights),
-                                      money(NIGHT_FLAT * flat_nights)))
+        claim.compensation.append(Row('Nacht pauschal', euro_text(rates.night_flat), str(flat_nights),
+                                      money(rates.night_flat * flat_nights)))
 
     for label, km, rate in (
-        ('PKW', data.get('carKm'), KM_CAR),
-        ('Fahrrad', data.get('bikeKm'), KM_BIKE),
-        ('Leiter als Mitfahrer', data.get('passengerKm'), KM_PASSENGER),
+        ('PKW', data.get('carKm'), rates.km_car),
+        ('Fahrrad', data.get('bikeKm'), rates.km_bike),
+        ('Leiter als Mitfahrer', data.get('passengerKm'), rates.km_passenger),
     ):
         if km:
             claim.travel.append(Row(label, f'{euro_text(rate)}/km', f'{km} km',
@@ -241,7 +323,7 @@ def compute(data):
     if ticket:
         bahncard = data.get('bahncard') or 'none'
         claim.travel.append(Row(f'Bahn/ÖPNV nach Beleg{BAHNCARD_TEXT[bahncard]}', euro_text(ticket), '1',
-                                money(Decimal(ticket) * BAHNCARD[bahncard])))
+                                money(Decimal(ticket) * rates.bahncard[bahncard])))
 
     for expense in data.get('expenses', []):
         if expense.get('label') or expense.get('amount'):
@@ -266,6 +348,8 @@ def claim_json(claim):
             expenses=str(Claim.sum(claim.expenses)),
         ),
         total=str(claim.total),
+        # Der Stand der Sätze vom Tag der Veranstaltung, für die Anzeige im Dialog.
+        rates=rates_json(claim.rates),
     )
 
 
@@ -310,10 +394,18 @@ def trainers_of(activity):
     return guides
 
 
+#: Wo Tour, Kurs und Gruppentermin ihre Veranstaltung (Event) haben.
+EVENT_FIELD = {'tour': 'tour', 'course': 'instruction', 'session': 'session'}
+
+
+def event_of(activity, kind):
+    return getattr(activity, EVENT_FIELD[kind])
+
+
 def claim_events(activity, kind):
-    """Die Termine, deren Tage abgerechnet werden."""
-    if kind == 'tour':
-        return [activity.tour]
+    """Die Termine, deren Tage abgerechnet werden; nur Kurse haben mehrere."""
+    if kind != 'course':
+        return [event_of(activity, kind)]
     event = activity.instruction
     meetings = list(activity.meeting_list.filter(deprecated=False).order_by('start_date'))
     # Oft umspannt der Haupttermin nur den ganzen Kurs (18.1. bis 15.2.), und
@@ -353,7 +445,7 @@ def defaults(activity, kind, user):
     ``user`` der angemeldete Benutzer: Ist er Leiter oder im Team, ist er als
     abrechnender Trainer vorgewählt.
     """
-    event = activity.tour if kind == 'tour' else activity.instruction
+    event = event_of(activity, kind)
     events = claim_events(activity, kind)
     days = sorted((d for item in events for d in event_days(item)), key=lambda d: d['date'])
 
@@ -387,7 +479,7 @@ def defaults(activity, kind, user):
         shuttle=shuttle,
         participants=getattr(activity, 'cur_quantity', None) or None,
         invoiceDate=datetime.date.today().isoformat(),
-        rates=rates(),
+        rates=rates_json(rates_on(days[0]['date'] if days else first.start_date)),
         **previous_version(activity, kind, user),
     )
 
@@ -401,7 +493,7 @@ def previous_version(activity, kind, user):
 
     latest = ClaimSubmission.objects.filter(
         status=ClaimSubmission.SUBMITTED, blank=False, guide__user=user,
-        **({'tour': activity} if kind == 'tour' else {'instruction': activity}),
+        **{EVENT_FIELD[kind]: activity},
     ).defer('pdf').order_by('-version').first()
     if latest is None:
         return dict(receipts=[], previous=None)
@@ -421,19 +513,21 @@ def version_json(submission):
     )
 
 
-def rates():
+def rates_json(rates=DEFAULT_RATES):
     """Die Sätze für die Anzeige im Dialog."""
     return dict(
-        tour=dict(short=str(TOUR_SHORT), long=str(TOUR_LONG)),
-            course={str(level): [str(r) for r in rates] for level, rates in COURSE_RATES.items()},
-            levels={str(level): name for level, name in LEVEL_NAMES.items()},
-            preliminary=str(PRELIMINARY),
-            nightFlat=str(NIGHT_FLAT),
-            nightMax=str(NIGHT_MAX),
-            kmCar=str(KM_CAR),
-            kmBike=str(KM_BIKE),
-            kmPassenger=str(KM_PASSENGER),
-        leitfaden=LEITFADEN,
+        tour=dict(short=str(rates.tour_short), long=str(rates.tour_long)),
+        course={str(level): [str(r) for r in values] for level, values in rates.course.items()},
+        levels={str(level): name for level, name in LEVEL_NAMES.items()},
+        preliminary=str(rates.preliminary),
+        nightFlat=str(rates.night_flat),
+        nightMax=str(rates.night_max),
+        kmCar=str(rates.km_car),
+        kmBike=str(rates.km_bike),
+        kmPassenger=str(rates.km_passenger),
+        bahncard25=str(rates.bahncard['bc25']),
+        bahncard50=str(rates.bahncard['bc50']),
+        leitfaden=rates.name,
     )
 
 
@@ -570,9 +664,10 @@ def block(title, rows, sum_label, extra=''):
     )
 
 
-def night_needs_receipt(data):
+def night_needs_receipt(data, rates=None):
     """Eine Nacht über der Pauschale: dafür muss der Beleg unbedingt mit eingereicht werden."""
-    return any(n.get('receipt') is not None and n['receipt'] > NIGHT_FLAT for n in data.get('nights', []))
+    flat = (rates or rates_for(data)).night_flat
+    return any(n.get('receipt') is not None and Decimal(n['receipt']) > flat for n in data.get('nights', []))
 
 
 def needs_receipt(data):
@@ -584,8 +679,9 @@ def needs_receipt(data):
             or any(e.get('amount') for e in data.get('expenses', [])))
 
 
-NIGHT_RECEIPT_NOTE = (f'Übernachtungskosten über {euro_text(NIGHT_FLAT)}: Der Beleg muss unbedingt '
-                      'hochgeladen bzw. beigefügt werden.')
+def night_receipt_note(rates=DEFAULT_RATES):
+    return (f'Übernachtungskosten über {euro_text(rates.night_flat)}: Der Beleg muss unbedingt '
+            'hochgeladen bzw. beigefügt werden.')
 MISSING_RECEIPTS = {'receipts': ['Für Übernachtung über der Pauschale, Bahn/ÖPNV und Sonstiges bitte die Belege '
                                  'hochladen.']}
 
@@ -619,7 +715,7 @@ def claim_source(kind, data, claim, info, submitted=None, receipts=()):
             return value_or_blank(value)
         return tex(value) if value not in (None, '') else '--'
 
-    art = 'Tourenbetrieb' if kind == 'tour' else f'Kurs, Kategorie {LEVEL_NAMES[claim.level]}'
+    art = {'tour': 'Tourenbetrieb', 'session': 'Gruppentermin'}.get(kind) or f'Kurs, Kategorie {LEVEL_NAMES[claim.level]}'
     days = data.get('days', [])
 
     head = '\n'.join([
@@ -648,8 +744,8 @@ def claim_source(kind, data, claim, info, submitted=None, receipts=()):
     ]
     if dates:
         parts.append(f'\\claimSmall{{Termine: {tex(dates)}}}')
-    if night_needs_receipt(data):
-        parts.append(f'\\claimSmall{{\\textbf{{{tex(NIGHT_RECEIPT_NOTE)}}}}}')
+    if night_needs_receipt(data, claim.rates):
+        parts.append(f'\\claimSmall{{\\textbf{{{tex(night_receipt_note(claim.rates))}}}}}')
     parts.append(block('Fahrtkosten', claim.travel, 'Summe Fahrtkosten', tex(route)))
     parts.append(block('Sonstiges (nur mit Beleg)', claim.expenses, 'Summe Sonstiges'))
     if (data.get('note') or '').strip():
@@ -677,12 +773,12 @@ def claim_source(kind, data, claim, info, submitted=None, receipts=()):
     return '\n\n'.join(parts)
 
 
-def claim_document(content, reference):
+def claim_document(content, reference, basis=LEITFADEN):
     from server.latex import template
 
     footer = (
         f'Abrechnung {reference} · erstellt am {date_format(datetime.date.today(), "j. F Y")} '
-        f'aus dem WebTool · {LEITFADEN}'
+        f'aus dem WebTool · {basis}'
     )
     return template('claim.tex').replace('%%Footer%%', tex(footer)).replace('%%Content%%', content)
 
@@ -698,7 +794,8 @@ def claim_pdf(kind, data, info, submitted=None, receipts=(), strict=False):
 
     claim = compute(dict(data, kind=kind))
     label = info.get('reference') or info.get('title') or 'Blanko'
-    pdf = render_pdf(claim_document(claim_source(kind, data, claim, info, submitted, receipts), label))
+    pdf = render_pdf(claim_document(claim_source(kind, data, claim, info, submitted, receipts), label,
+                                    claim.rates.name))
     if pdf is None:
         return None
     return receipt_files.finish(pdf, receipts, strict=strict)
@@ -769,7 +866,7 @@ def respond(request, activity, kind):
             {'detail': 'Die Abrechnung konnte nicht erzeugt werden (LaTeX fehlt oder ist fehlgeschlagen).'},
             status=503,
         )
-    event = activity.tour if kind == 'tour' else activity.instruction
+    event = event_of(activity, kind)
     response = HttpResponse(pdf, content_type='application/pdf')
     response['Content-Disposition'] = (
         f'attachment; filename="Abrechnung_{event.reference}_{event.start_date:%Y-%m-%d}.pdf"'

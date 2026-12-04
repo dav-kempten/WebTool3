@@ -45,7 +45,7 @@
           Blanko-Formular für eine Veranstaltung, die nicht im WebTool steht. Gespeichert wird erst beim Einreichen.
         </p>
 
-        <!-- Die Veranstaltung, die sonst aus Tour oder Kurs käme -->
+        <!-- Die Veranstaltung, die sonst aus Tour, Kurs oder Gruppentermin käme -->
         <section>
           <h3>Veranstaltung</h3>
           <div class="avk-claim-grid">
@@ -96,7 +96,7 @@
       } @else {
         <p class="avk-claim-muted">
           <strong>{{ d.reference }}</strong> · {{ d.title }} · {{ d.begin }} – {{ d.end }} ·
-          {{ isCourse() ? 'Kurs' : 'Tourenbetrieb' }}. Alles ist korrigierbar; gespeichert wird erst beim Einreichen.
+          {{ kindText() }}. Alles ist korrigierbar; gespeichert wird erst beim Einreichen.
         </p>
       }
 
@@ -246,7 +246,7 @@
             <span class="avk-claim-inline">
               <p-inputnumber [ngModel]="c.publicTransport" (ngModelChange)="patch({ publicTransport: $event })" mode="currency"
                              currency="EUR" locale="de-DE" [min]="0" size="small" />
-              <p-select [options]="bahncards" optionLabel="label" optionValue="value" [ngModel]="c.bahncard"
+              <p-select [options]="bahncards()" optionLabel="label" optionValue="value" [ngModel]="c.bahncard"
                         (ngModelChange)="patch({ bahncard: $event })" appendTo="body" size="small" />
             </span>
           </label>

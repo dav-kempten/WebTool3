@@ -239,7 +239,7 @@ def process_of(submission):
     if submission.blank:
         return queryset.filter(blank=True, series=submission.series or submission.pk)
     return queryset.filter(blank=False, kind=submission.kind,
-                           tour=submission.tour, instruction=submission.instruction)
+                           tour=submission.tour, instruction=submission.instruction, session=submission.session)
 
 
 class ProcessSerializer(serializers.ModelSerializer):
@@ -266,7 +266,7 @@ class ProcessSerializer(serializers.ModelSerializer):
         )
 
     def get_eventId(self, obj):
-        return obj.tour_id if obj.kind == 'tour' else obj.instruction_id
+        return getattr(obj, claims.EVENT_FIELD[obj.kind] + '_id')
 
     def get_memberId(self, obj):
         return (obj.data or {}).get('memberId') or ''
@@ -354,7 +354,7 @@ def export(request):
     for s in rows:
         data = s.data or {}
         writer.writerow([
-            s.pk, s.reference, s.title, ('Blanko ' if s.blank else '') + ('Tour' if s.kind == 'tour' else 'Kurs'),
+            s.pk, s.reference, s.title, ('Blanko ' if s.blank else '') + s.get_kind_display(),
             s.event_date.strftime('%d.%m.%Y') if s.event_date else '',
             s.trainer_name, data.get('memberId') or '',
             claims.format_iban(data.get('iban') or ''), data.get('bank') or '',

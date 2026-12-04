@@ -64,6 +64,17 @@ describe('MyClaimsPanel', () => {
     panel.correct({ ...SUBMISSION, blank: true, eventId: null, id: 12 });
     expect(panel.target()).toEqual({ kind: 'blank', id: 0, correct: 12 });
 
+    // Gruppentermine: eigene API, aber kein Link (durchgeführte zeigt das WebTool nicht mehr).
+    const session = { id: 11, kind: 'session' as const, reference: 'GRE-701', title: 'Klettertreff',
+      startDate: '2027-03-02', stateName: 'Durchgeführt' };
+    panel.claim(session);
+    expect(panel.target()).toEqual({ kind: 'sessions', id: 11, correct: null });
+    expect(panel.link(session)).toBeNull();
+    expect(panel.link({ id: 9, kind: 'course' })).toEqual(['/instructions', 9]);
+    expect(panel.kindLabel('session')).toBe('Gruppentermin');
+    panel.correct({ ...SUBMISSION, kind: 'session', eventId: 11 });
+    expect(panel.target()).toEqual({ kind: 'sessions', id: 11, correct: null });
+
     // Tour gelöscht: nichts mehr zu korrigieren.
     expect(panel.canCorrect({ ...SUBMISSION, eventId: null })).toBe(false);
 

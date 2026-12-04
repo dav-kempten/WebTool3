@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -35,7 +37,12 @@ class ClaimSubmission(models.Model):
         'Instruction', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='claim_submissions', verbose_name='Kurs',
     )
-    kind = models.CharField('Art', max_length=6, choices=(('tour', 'Tour'), ('course', 'Kurs')))
+    session = models.ForeignKey(
+        'Session', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='claim_submissions', verbose_name='Gruppentermin',
+    )
+    KIND_CHOICES = (('tour', 'Tour'), ('course', 'Kurs'), ('session', 'Gruppentermin'))
+    kind = models.CharField('Art', max_length=8, choices=KIND_CHOICES)
     # Blanko-Formular: keine Veranstaltung im WebTool, die Angaben stehen in `data`.
     # Ihre Fassungen hängen über `series` zusammen (die Id der ersten Fassung),
     # weil es keine Tour und keinen Kurs gibt, an dem sie sich erkennen ließen.
@@ -205,3 +212,61 @@ class ClaimReceiptPage(models.Model):
         verbose_name = 'Belegseite'
         verbose_name_plural = 'Belegseiten'
         ordering = ('receipt', 'number')
+
+
+def rate(name, default, decimals=2, **kwargs):
+    return models.DecimalField(name, max_digits=7, decimal_places=decimals, default=Decimal(default), **kwargs)
+
+
+class ClaimRates(models.Model):
+    """Ein Stand der Abrechnungssätze (server/claims.py), gepflegt im Django-Admin.
+
+    Jede Abrechnung rechnet mit dem Stand, der am Tag der Veranstaltung galt
+    (der jüngste mit "gültig ab" an oder vor diesem Tag; liegt die Veranstaltung
+    vor dem ersten Stand, gilt der erste). Eine Erhöhung legt man als neuen
+    Stand an, statt den alten zu ändern: So bleibt nachvollziehbar, womit
+    frühere Abrechnungen gerechnet wurden. Gruppentermine rechnen mit den
+    Sätzen der Touren.
+    """
+
+    valid_from = models.DateField('Gültig ab', unique=True,
+                                  help_text='Gilt für Veranstaltungen ab diesem Tag')
+    name = models.CharField(
+        'Grundlage', max_length=200,
+        help_text='Steht in der Fußzeile des PDFs, z. B. "Abrechnungsleitfaden der Sektion, Stand August 2025; '
+                  'Formular Version 1/2026"',
+    )
+
+    tour_short = rate('Tour/Gruppentermin bis 6 Std.', '25')
+    tour_long = rate('Tour/Gruppentermin ab 6 Std.', '40')
+
+    course_1_hourly = rate('Kat. I: je Std. bis 3 Std.', '7')
+    course_1_short = rate('Kat. I: bis 6 Std.', '20')
+    course_1_long = rate('Kat. I: ab 6 Std.', '35')
+    course_2_hourly = rate('Kat. II: je Std. bis 3 Std.', '9')
+    course_2_short = rate('Kat. II: bis 6 Std.', '30')
+    course_2_long = rate('Kat. II: ab 6 Std.', '55')
+    course_3_hourly = rate('Kat. III: je Std. bis 3 Std.', '11')
+    course_3_short = rate('Kat. III: bis 6 Std.', '40')
+    course_3_long = rate('Kat. III: ab 6 Std.', '70')
+    course_4_hourly = rate('Kat. IV: je Std. bis 3 Std.', '13')
+    course_4_short = rate('Kat. IV: bis 6 Std.', '50')
+    course_4_long = rate('Kat. IV: ab 6 Std.', '85')
+    preliminary = rate('Vorbesprechung (Kurs)', '10')
+
+    night_flat = rate('Übernachtung pauschal', '25')
+    night_max = rate('Übernachtung mit Beleg höchstens', '50')
+
+    km_car = rate('PKW je km', '0.20')
+    km_bike = rate('Fahrrad je km', '0.15')
+    km_passenger = rate('Leiter als Mitfahrer je km', '0.07')
+    bahncard25 = rate('Bahn mit BahnCard 25 (Faktor)', '1.05', decimals=3)
+    bahncard50 = rate('Bahn mit BahnCard 50 (Faktor)', '1.10', decimals=3)
+
+    def __str__(self):
+        return 'Sätze ab {:%d.%m.%Y}'.format(self.valid_from)
+
+    class Meta:
+        verbose_name = 'Abrechnungssätze'
+        verbose_name_plural = 'Abrechnungssätze'
+        ordering = ('-valid_from',)

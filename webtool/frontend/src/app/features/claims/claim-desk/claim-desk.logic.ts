@@ -1,7 +1,7 @@
 import { ClaimAction, ClaimProcess, ClaimStage, OPEN_STAGES } from '../../../models/claim';
 
 export type StageFilter = 'open' | 'all' | ClaimStage;
-export type KindFilter = 'all' | 'tour' | 'course' | 'blank';
+export type KindFilter = 'all' | 'tour' | 'course' | 'session' | 'blank';
 
 export interface DeskFilter {
   stage: StageFilter;

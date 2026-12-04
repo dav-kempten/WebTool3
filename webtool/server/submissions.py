@@ -71,11 +71,12 @@ def moment(value):
 
 
 def event_of(activity, kind):
-    return activity.tour if kind == 'tour' else activity.instruction
+    return claims.event_of(activity, kind)
 
 
 def activity_of(submission):
-    return submission.tour if submission.kind == 'tour' else submission.instruction
+    """Tour, Kurs oder Gruppentermin einer Abrechnung; die Felder heißen wie in claims.EVENT_FIELD."""
+    return getattr(submission, claims.EVENT_FIELD[submission.kind])
 
 
 def start_of(activity, kind, data):
@@ -88,7 +89,7 @@ def start_of(activity, kind, data):
 # --- 1. Code anfordern ----------------------------------------------------------
 
 def request_code(request, activity, kind):
-    """POST /api/frontend/{tours,instructions}/<id>/claim/submit/ mit den Angaben des Dialogs."""
+    """POST /api/frontend/{tours,instructions,sessions}/<id>/claim/submit/ mit den Angaben des Dialogs."""
     refuse_while_switched_off()
     guide = next((g for g in claims.trainers_of(activity) if g.user_id == request.user.pk), None)
     if guide is None:
@@ -143,8 +144,7 @@ def send_code(request, guide, kind, data, activity=None, reference='', title='',
     code = '{:06d}'.format(secrets.randbelow(10 ** 6))
     submission = ClaimSubmission.objects.create(
         kind=kind,
-        tour=activity if activity is not None and kind == 'tour' else None,
-        instruction=activity if activity is not None and kind == 'course' else None,
+        **({claims.EVENT_FIELD[kind]: activity} if activity is not None else {}),
         blank=blank,
         series=series,
         reference=reference[:20],
@@ -198,7 +198,7 @@ def send_code(request, guide, kind, data, activity=None, reference='', title='',
 class BlankClaimSerializer(claims.ClaimInputSerializer):
     """Die Angaben des Dialogs plus das, was sonst aus Tour oder Kurs käme."""
 
-    eventKind = serializers.ChoiceField(choices=['tour', 'course'], default='tour')
+    eventKind = serializers.ChoiceField(choices=['tour', 'course', 'session'], default='tour')
     eventTitle = serializers.CharField(max_length=200, allow_blank=True, default='')
     eventReference = serializers.CharField(max_length=20, allow_blank=True, default='')
     eventPlace = serializers.CharField(max_length=100, allow_blank=True, default='')
@@ -246,7 +246,7 @@ def blank_defaults(user):
         level=trainer['level'] if trainer else 1,
         days=[], nights=[], carKm=0, shuttle=False, participants=None,
         invoiceDate=datetime.date.today().isoformat(),
-        rates=claims.rates(),
+        rates=claims.rates_json(claims.rates_on()),
         # Was eine Korrektur ersetzen kann: die jeweils neueste Fassung, mit ihren
         # Angaben und Belegen -- der Dialog übernimmt sie beim Auswählen.
         replaceable=[
@@ -388,7 +388,7 @@ def confirm(request, submission):
         else:
             siblings = ClaimSubmission.objects.select_for_update().filter(
                 guide=submission.guide, kind=submission.kind, blank=False,
-                tour=submission.tour, instruction=submission.instruction,
+                tour=submission.tour, instruction=submission.instruction, session=submission.session,
             )
         siblings = siblings.exclude(pk=submission.pk).exclude(status=ClaimSubmission.PENDING)
         # Gesperrt, damit zwei gleichzeitige Bestätigungen nicht dieselbe Fassung bekommen.
@@ -512,7 +512,7 @@ def trainer_overview(user):
     Abrechnungen, die noch nicht ausgezahlt sind (die neueste Fassung je Vorgang).
     """
     from django.db.models import Q
-    from server.models import Instruction, Season, Tour
+    from server.models import Instruction, Season, Session, Tour
 
     guide = own_guide(user)
     if guide is None:
@@ -520,7 +520,8 @@ def trainer_overview(user):
 
     claimed = ClaimSubmission.objects.filter(guide=guide, blank=False).exclude(status=ClaimSubmission.PENDING)
     pending = []
-    for model, kind, field in ((Tour, 'tour', 'tour'), (Instruction, 'course', 'instruction')):
+    for model, kind, field in ((Tour, 'tour', 'tour'), (Instruction, 'course', 'instruction'),
+                               (Session, 'session', 'session')):
         activities = model.objects.filter(
             Q(guide=guide) | Q(team=guide), Q(state__done=True) | Q(state__moved=True),
             deprecated=False, **{f'{field}__season__in': Season.visible('frontend')},
@@ -564,7 +565,7 @@ class SubmissionSerializer(serializers.ModelSerializer):
         return user_name(obj.handler)
 
     def get_eventId(self, obj):
-        return obj.tour_id if obj.kind == 'tour' else obj.instruction_id
+        return getattr(obj, claims.EVENT_FIELD[obj.kind] + '_id')
 
     def get_approvedBy(self, obj):
         return user_name(obj.approved_by)
@@ -581,7 +582,7 @@ class MarkSerializer(serializers.Serializer):
 class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """
     /api/frontend/claims/: Trainer sehen ihre eigenen eingereichten Abrechnungen,
-    die Geschäftsstelle alle. Filter: ``?tour=<id>``, ``?instruction=<id>``,
+    die Geschäftsstelle alle. Filter: ``?tour=<id>``, ``?instruction=<id>``, ``?session=<id>``,
     ``?open=1`` (eingereicht und noch nicht ausgezahlt), ``?blank=1`` (Blanko-Formulare),
     ``?mine=1`` (nur die eigenen, auch für die Geschäftsstelle -- für "Abgerechnet" in den Listen).
     """
@@ -606,6 +607,8 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             queryset = queryset.filter(tour_id=params['tour'])
         if params.get('instruction'):
             queryset = queryset.filter(instruction_id=params['instruction'])
+        if params.get('session'):
+            queryset = queryset.filter(session_id=params['session'])
         if params.get('blank'):
             queryset = queryset.filter(blank=True)
         if params.get('open'):
