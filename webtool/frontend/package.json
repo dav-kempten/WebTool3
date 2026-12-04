@@ -1,6 +1,6 @@
 {
   "name": "frontend-new",
-  "version": "3.1.0-dev.13",
+  "version": "3.1.0-dev.14",
   "scripts": {
     "ng": "ng",
     "prestart": "node scripts/build-info.mjs",
@@ -24,7 +24,6 @@
     "@fontsource/fira-sans": "^5.3.0",
     "@ngrx/signals": "^21.1.1",
     "@primeuix/themes": "^2.0.3",
-    "jspdf": "^4.2.1",
     "primeflex": "^4.0.0",
     "primeicons": "^7.0.0",
     "primeng": "^21.1.9",
@@ -39,8 +38,5 @@
     "prettier": "^3.8.1",
     "typescript": "~5.9.2",
     "vitest": "^4.0.8"
-  },
-  "overrides": {
-    "dompurify": "^3.4.17"
   }
 }
