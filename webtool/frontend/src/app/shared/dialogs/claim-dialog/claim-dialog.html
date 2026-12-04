@@ -24,6 +24,22 @@
           </div>
         </div>
       }
+      @if (isCorrection()) {
+        @let prev = previousVersion()!;
+        <div class="avk-claim-correction" role="note">
+          <i class="pi pi-pencil" aria-hidden="true"></i>
+          <div>
+            <strong>Korrektur deiner Abrechnung (Fassung {{ prev.version }} vom {{ prev.confirmed | date: 'dd.MM.yyyy' }}, {{ stageLabel(prev) }})</strong>
+            <p>
+              Unten stehen deine eingereichten Angaben und Belege. Ändere, was nicht stimmt, und reiche die Korrektur
+              ein – die neue Fassung ersetzt die alte.
+              @if (prev.paid) {
+                Sie ist schon ausgezahlt; die Geschäftsstelle bekommt die Korrektur mit einem Hinweis darauf.
+              }
+            </p>
+          </div>
+        </div>
+      }
       @if (isBlank()) {
         <p class="avk-claim-muted">
           Blanko-Formular für eine Veranstaltung, die nicht im WebTool steht. Gespeichert wird erst beim Einreichen.
@@ -72,7 +88,7 @@
               <label class="avk-claim-field avk-claim-span2">
                 <span>Korrektur?</span>
                 <p-select [options]="replaceOptions()" optionLabel="label" optionValue="value" [ngModel]="c.replaces"
-                          (ngModelChange)="patch({ replaces: $event })" appendTo="body" size="small" />
+                          (ngModelChange)="chooseReplaces($event)" appendTo="body" size="small" />
               </label>
             }
           </div>
@@ -337,7 +353,7 @@
       <!-- Einreichen: bestätigt mit einem Code an die hinterlegte Adresse -->
       @if (canSubmit()) {
         <section class="avk-claim-submit">
-          <h3>Einreichen</h3>
+          <h3>{{ isCorrection() ? 'Korrektur einreichen' : 'Einreichen' }}</h3>
           @if (submitStep() === 'done') {
             <p-message severity="success">
               Eingereicht als Fassung {{ submitted()?.version }}. Die Geschäftsstelle und du bekommt das PDF per Mail.
@@ -353,7 +369,7 @@
               <input pInputText pSize="small" inputmode="numeric" autocomplete="one-time-code" maxlength="7"
                      placeholder="6-stelliger Code" aria-label="Code aus der E-Mail"
                      [ngModel]="code()" (ngModelChange)="code.set($event)" (keydown.enter)="confirmCode()" />
-              <p-button label="Verbindlich einreichen" icon="pi pi-send" [loading]="submitStep() === 'confirming'"
+              <p-button [label]="isCorrection() ? 'Korrektur verbindlich einreichen' : 'Verbindlich einreichen'" icon="pi pi-send" [loading]="submitStep() === 'confirming'"
                         [disabled]="!codeReady()" (onClick)="confirmCode()" />
               <p-button label="Neuen Code" [text]="true" size="small" (onClick)="requestCode()" />
             </div>
@@ -371,7 +387,7 @@
                 Steuerfreibetrag (3.300 €) auf dem PDF gilt für mich.
               </label>
             </div>
-            <p-button label="Code anfordern" icon="pi pi-envelope" [loading]="submitStep() === 'requesting'"
+            <p-button [label]="isCorrection() ? 'Code für die Korrektur anfordern' : 'Code anfordern'" icon="pi pi-envelope" [loading]="submitStep() === 'requesting'"
                       [disabled]="!assured() || !ibanOk() || blankIncomplete() || receiptsMissing() || uploading() > 0"
                       (onClick)="requestCode()" />
             @if (blankIncomplete()) {

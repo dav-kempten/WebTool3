@@ -247,10 +247,12 @@ def blank_defaults(user):
         days=[], nights=[], carKm=0, shuttle=False, participants=None,
         invoiceDate=datetime.date.today().isoformat(),
         rates=claims.rates(),
-        # Was eine Korrektur ersetzen kann: die jeweils neueste Fassung.
+        # Was eine Korrektur ersetzen kann: die jeweils neueste Fassung, mit ihren
+        # Angaben und Belegen -- der Dialog übernimmt sie beim Auswählen.
         replaceable=[
             dict(id=s.pk, title=s.title, reference=s.reference, version=s.version,
-                 confirmed=s.confirmed, total=str(s.total))
+                 confirmed=s.confirmed, total=str(s.total), stage=s.stage, paid=s.paid is not None,
+                 data=s.data, receipts=claims.own_receipts(s, user))
             for s in earlier.defer('pdf')
         ],
     )
@@ -477,8 +479,10 @@ def send_submitted(submission, previous):
             '',
         ] + lines + [
             '',
-            'Stimmt etwas nicht, reiche sie im WebTool einfach noch einmal ein; '
-            'die neue Fassung ersetzt dann diese.',
+            'Stimmt etwas nicht, kannst du sie jederzeit selbst korrigieren: im WebTool auf dem '
+            'Dashboard unter "Meine Abrechnungen" auf "Korrigieren" (oder über "Abgerechnet" in der '
+            'Touren- bzw. Kursliste). Deine Angaben und Belege sind dort schon eingetragen; du änderst '
+            'nur, was nicht stimmt, und reichst noch einmal ein. Die neue Fassung ersetzt dann diese.',
             '',
             'Dein WebTool der Sektion Allgäu-Kempten',
         ]),
@@ -496,6 +500,41 @@ def send_submitted(submission, previous):
             logger.exception('Mail zur Abrechnung %s an %s fehlgeschlagen', submission.pk, message.to)
             mailed = False
     return mailed
+
+
+# --- Meine Abrechnungen (Dashboard der Trainer) -------------------------------------
+
+def trainer_overview(user):
+    """
+    Was für den Trainer offen ist: durchgeführte oder verschobene Touren und
+    Kurse, die er leitet oder im Team begleitet und noch nicht abgerechnet hat,
+    aus der letzten, dieser und der nächsten Saison; dazu seine eingereichten
+    Abrechnungen, die noch nicht ausgezahlt sind (die neueste Fassung je Vorgang).
+    """
+    from django.db.models import Q
+    from server.models import Instruction, Season, Tour
+
+    guide = own_guide(user)
+    if guide is None:
+        return dict(pending=[], submitted=[])
+
+    claimed = ClaimSubmission.objects.filter(guide=guide, blank=False).exclude(status=ClaimSubmission.PENDING)
+    pending = []
+    for model, kind, field in ((Tour, 'tour', 'tour'), (Instruction, 'course', 'instruction')):
+        activities = model.objects.filter(
+            Q(guide=guide) | Q(team=guide), Q(state__done=True) | Q(state__moved=True),
+            deprecated=False, **{f'{field}__season__in': Season.visible('frontend')},
+        ).exclude(pk__in=claimed.exclude(**{f'{field}': None}).values(f'{field}_id'))             .select_related(field, 'state').distinct()
+        for activity in activities:
+            event = event_of(activity, kind)
+            pending.append(dict(id=activity.pk, kind=kind, reference=str(event.reference), title=event.title,
+                                startDate=event.start_date, stateName=activity.state.name))
+    pending.sort(key=lambda row: row['startDate'])
+
+    submitted = ClaimSubmission.objects.filter(
+        guide=guide, status=ClaimSubmission.SUBMITTED, paid__isnull=True,
+    ).select_related('approved_by', 'paid_by', 'handler').defer('pdf').order_by('-confirmed')
+    return dict(pending=pending, submitted=SubmissionSerializer(submitted, many=True).data)
 
 
 # --- Liste, PDF, Vermerke ---------------------------------------------------------
@@ -650,6 +689,13 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         return Response(SubmissionSerializer(submission).data)
 
     # --- Reiter "Abrechnungen" der Geschäftsstelle (server/claim_office.py) ---
+
+    @action(detail=False, methods=['get'])
+    def mine(self, request):
+        """Für die Karte "Meine Abrechnungen": noch abzurechnen und eingereicht, noch nicht ausgezahlt."""
+        response = Response(trainer_overview(request.user))
+        response['Cache-Control'] = 'no-store'
+        return response
 
     @action(detail=False, methods=['get'])
     def processes(self, request):

@@ -15,6 +15,7 @@ import {
   ClaimResult,
   ClaimSubmission,
   ClaimSubmissionFilter,
+  MyClaims,
 } from '../../models/claim';
 import { saveDownload } from './printout.service';
 
@@ -107,6 +108,11 @@ export class ClaimService {
       params = params.set('mine', 1);
     }
     return this.http.get<ClaimSubmission[]>('/api/frontend/claims/', { params });
+  }
+
+  /** Für die Karte "Meine Abrechnungen": noch abzurechnen und eingereicht, noch nicht ausgezahlt. */
+  mine(): Observable<MyClaims> {
+    return this.http.get<MyClaims>('/api/frontend/claims/mine/');
   }
 
   /** Nur die Geschäftsstelle: "geprüft" und "ausgezahlt" setzen oder zurücknehmen. */

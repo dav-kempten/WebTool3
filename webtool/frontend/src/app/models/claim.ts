@@ -20,14 +20,24 @@ export interface ClaimBlankEvent {
   replaces: number | null;
 }
 
-/** Eine eingereichte Blanko-Abrechnung, die eine Korrektur ersetzen kann. */
-export interface ClaimReplaceable {
+/** Die eigene eingereichte Fassung: eine Korrektur startet mit ihren Angaben. */
+export interface ClaimPreviousVersion {
   id: number;
+  version: number;
+  stage: ClaimStage;
+  confirmed: string;
+  /** Schon ausgezahlt: die Geschäftsstelle bekommt die Korrektur mit einem Hinweis darauf. */
+  paid: boolean;
+  /** Die eingereichten Angaben, wie das Backend sie gespeichert hat (Beträge als Strings). */
+  data: Record<string, unknown>;
+}
+
+/** Eine eingereichte Blanko-Abrechnung, die eine Korrektur ersetzen kann. */
+export interface ClaimReplaceable extends ClaimPreviousVersion {
   title: string;
   reference: string;
-  version: number;
-  confirmed: string;
   total: string;
+  receipts: ClaimReceipt[];
 }
 
 export type Bahncard = 'none' | 'bc25' | 'bc50';
@@ -150,6 +160,8 @@ export interface ClaimDefaults {
   replaceable?: ClaimReplaceable[];
   /** Belege der eigenen eingereichten Fassung: eine Korrektur übernimmt sie. */
   receipts?: ClaimReceipt[];
+  /** Die eigene eingereichte Fassung dieser Veranstaltung, sonst null. */
+  previous?: ClaimPreviousVersion | null;
 }
 
 /** Eine Zeile wie im Formular: Kategorie, Satz, Anzahl, Betrag. */
@@ -174,7 +186,7 @@ export interface ClaimResult {
 
 /** Die Eingaben aus der Vorbelegung. */
 export function inputFromDefaults(defaults: ClaimDefaults): ClaimInput {
-  return {
+  const input: ClaimInput = {
     trainerId: defaults.trainerId,
     name: defaults.name,
     address: '',
@@ -211,6 +223,77 @@ export function inputFromDefaults(defaults: ClaimDefaults): ClaimInput {
         }
       : {}),
   };
+  // Schon eingereicht: der Dialog startet mit den eingereichten Angaben.
+  return defaults.previous ? inputFromSubmitted(input, defaults.previous.data) : input;
+}
+
+/**
+ * Die eingereichten Angaben über die Eingaben legen: eine Korrektur ändert nur,
+ * was nicht stimmte. Das Rechnungsdatum bleibt das von heute.
+ */
+export function inputFromSubmitted(base: ClaimInput, data: Record<string, unknown>): ClaimInput {
+  const d = data as Record<string, any>;
+  const text = (key: keyof ClaimInput): string => (typeof d[key] === 'string' ? d[key] : ((base[key] as string) ?? ''));
+  const amount = (value: unknown): number | null => (value == null || value === '' ? null : Number(value));
+  const km = (key: 'carKm' | 'bikeKm' | 'passengerKm'): number => Number(d[key] ?? base[key] ?? 0);
+  const input: ClaimInput = {
+    ...base,
+    trainerId: d['trainerId'] ?? base.trainerId,
+    name: text('name'),
+    address: text('address'),
+    phone: text('phone'),
+    memberId: text('memberId'),
+    qualification: text('qualification'),
+    country: text('country'),
+    iban: text('iban'),
+    bank: text('bank'),
+    level: Number(d['level'] ?? base.level),
+    days: Array.isArray(d['days'])
+      ? d['days'].map((day: any) => ({ date: day.date, hours: Number(day.hours), kind: day.kind ?? 'day' }))
+      : base.days,
+    nights: Array.isArray(d['nights']) ? d['nights'].map((night: any) => ({ receipt: amount(night.receipt) })) : base.nights,
+    carKm: km('carKm'),
+    bikeKm: km('bikeKm'),
+    passengerKm: km('passengerKm'),
+    publicTransport: amount(d['publicTransport']),
+    bahncard: d['bahncard'] ?? 'none',
+    travelFrom: text('travelFrom'),
+    travelTo: text('travelTo'),
+    expenses: Array.isArray(d['expenses'])
+      ? d['expenses'].map((e: any) => ({ label: e.label ?? '', amount: amount(e.amount) }))
+      : base.expenses,
+    participants: d['participants'] ?? base.participants,
+    note: text('note'),
+  };
+  if (base.eventKind !== undefined) {
+    Object.assign(input, {
+      eventKind: d['eventKind'] ?? base.eventKind,
+      eventTitle: text('eventTitle'),
+      eventReference: text('eventReference'),
+      eventPlace: text('eventPlace'),
+      eventBegin: d['eventBegin'] ?? base.eventBegin,
+      eventEnd: d['eventEnd'] ?? null,
+      leaders: Number(d['leaders'] ?? base.leaders ?? 1),
+    });
+  }
+  return input;
+}
+
+/** Noch abzurechnen: eine eigene durchgeführte oder verschobene Tour bzw. ein Kurs. */
+export interface ClaimPendingEvent {
+  id: number;
+  kind: 'tour' | 'course';
+  reference: string;
+  title: string;
+  startDate: string;
+  stateName: string;
+}
+
+/** Die Karte "Meine Abrechnungen" auf dem Dashboard (GET /api/frontend/claims/mine/). */
+export interface MyClaims {
+  pending: ClaimPendingEvent[];
+  /** Eingereicht und noch nicht ausgezahlt, die neueste Fassung je Vorgang. */
+  submitted: ClaimSubmission[];
 }
 
 /** Antwort auf das Einreichen: der Code ist unterwegs (POST …/claim/submit/). */

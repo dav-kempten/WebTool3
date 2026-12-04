@@ -364,6 +364,74 @@ describe('ClaimDialog', () => {
     expect(dialog.receiptSpace().state).toBe('full');
   });
 
+  it('starts a correction from the submitted version and says so', () => {
+    const previous = {
+      id: 3,
+      version: 1,
+      stage: 'working' as const,
+      confirmed: '2027-04-01T10:00:00+02:00',
+      paid: false,
+      data: {
+        trainerId: 7, name: 'Anna Alpin', iban: 'DE02 1203 0000 0000 2020 51', level: 4, carKm: 99,
+        days: [{ date: '2027-03-14', hours: '3.00', kind: 'day' }], nights: [{ receipt: '38.50' }],
+        publicTransport: '12.40', expenses: [{ label: 'Maut', amount: '9.60' }], note: 'erste Fassung',
+      },
+    };
+    const { dialog } = setup(false, false, 7, 'instructions', { ...DEFAULTS, previous, receipts: [RECEIPT] });
+    const claim = dialog.claim()!;
+    expect(claim.carKm).toBe(99);
+    expect(claim.days).toEqual([{ date: '2027-03-14', hours: 3, kind: 'day' }]);
+    expect(claim.nights).toEqual([{ receipt: 38.5 }]);
+    expect(claim.publicTransport).toBe(12.4);
+    expect(claim.expenses).toEqual([{ label: 'Maut', amount: 9.6 }]);
+    expect(claim.iban).toBe('DE02 1203 0000 0000 2020 51');
+    // Das Rechnungsdatum ist das der Korrektur.
+    expect(claim.invoiceDate).toBe(DEFAULTS.invoiceDate);
+    expect(dialog.receipts()).toEqual([RECEIPT]);
+    expect(dialog.isCorrection()).toBe(true);
+    expect(dialog.stageLabel(previous)).toBe('In Bearbeitung');
+  });
+
+  it('is no correction for someone else, nor before anything was submitted', () => {
+    expect(setup().dialog.isCorrection()).toBe(false);
+    const previous = { id: 3, version: 1, stage: 'submitted' as const, confirmed: '', paid: false, data: {} };
+    // Die Geschäftsstelle, die für jemand anderen abrechnet.
+    TestBed.resetTestingModule();
+    expect(setup(true, false, 99, 'instructions', { ...DEFAULTS, previous }).dialog.isCorrection()).toBe(false);
+  });
+
+  it('takes over data and receipts of a blank claim being corrected', () => {
+    const blank: ClaimDefaults = {
+      ...DEFAULTS,
+      blank: true,
+      replaceable: [{
+        id: 12, version: 2, stage: 'query', confirmed: '2027-04-01T10:00:00+02:00', paid: false,
+        title: 'Jugendklettern', reference: '', total: '50.00', receipts: [RECEIPT],
+        data: { eventKind: 'course', eventTitle: 'Jugendklettern', eventBegin: '2027-03-01', leaders: 2, carKm: 40 },
+      }],
+    };
+    const { dialog, fixture } = setup(false, false, 7, 'blank', blank);
+    expect(dialog.isCorrection()).toBe(false);
+
+    fixture.componentRef.setInput('visible', false);
+    fixture.componentRef.setInput('correct', 12);
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+
+    const claim = dialog.claim()!;
+    expect(claim.replaces).toBe(12);
+    expect(claim.eventTitle).toBe('Jugendklettern');
+    expect(claim.eventKind).toBe('course');
+    expect(claim.leaders).toBe(2);
+    expect(claim.carKm).toBe(40);
+    expect(dialog.receipts()).toEqual([RECEIPT]);
+    expect(dialog.isCorrection()).toBe(true);
+
+    dialog.chooseReplaces(null);
+    expect(dialog.claim()!.replaces).toBeNull();
+    expect(dialog.isCorrection()).toBe(false);
+  });
+
   it('shows a refused code and lets the trainer try again', () => {
     const { dialog, failConfirm } = setup();
     failConfirm();
@@ -399,7 +467,8 @@ describe('ClaimDialog', () => {
       nights: [],
       carKm: 0,
       replaceable: [
-        { id: 4, title: 'Kletterkurs', reference: '', version: 1, confirmed: '2027-04-01', total: '30.00' },
+        { id: 4, title: 'Kletterkurs', reference: '', version: 1, confirmed: '2027-04-01', total: '30.00',
+          stage: 'submitted', paid: false, data: {}, receipts: [] },
       ],
     };
 

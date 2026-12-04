@@ -1,0 +1,88 @@
+:host {
+  display: block;
+}
+
+.avk-my-claims-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+
+  h2 {
+    margin: 0;
+    font-size: 1.15rem;
+  }
+}
+
+h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 0.95rem;
+}
+
+.avk-my-claims-sub,
+.avk-my-claims-muted {
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.avk-my-claims-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(12rem, 2fr) minmax(10rem, 1.2fr) 8rem 10rem;
+    gap: 0.25rem 0.75rem;
+    align-items: center;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--p-content-border-color, #e2e8f0);
+
+    &:last-child {
+      border-bottom: none;
+    }
+
+    p-button {
+      justify-self: end;
+    }
+  }
+}
+
+.avk-my-claims-event {
+  display: flex;
+  gap: 0.5rem;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+
+  span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+a.avk-my-claims-event:hover span:last-child {
+  text-decoration: underline;
+}
+
+.avk-my-claims-ref {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.avk-my-claims-question {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  background: var(--p-message-warn-background, #fff7ed);
+  color: var(--p-message-warn-color, #9a3412);
+}
+
+@media (max-width: 720px) {
+  .avk-my-claims-list li {
+    grid-template-columns: 1fr auto;
+  }
+}

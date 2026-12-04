@@ -388,13 +388,15 @@ def defaults(activity, kind, user):
         participants=getattr(activity, 'cur_quantity', None) or None,
         invoiceDate=datetime.date.today().isoformat(),
         rates=rates(),
-        receipts=earlier_receipts(activity, kind, user),
+        **previous_version(activity, kind, user),
     )
 
 
-def earlier_receipts(activity, kind, user):
-    """Die Belege der eigenen eingereichten Fassung: eine Korrektur übernimmt sie."""
-    from server import receipts as receipt_files
+def previous_version(activity, kind, user):
+    """
+    Die eigene eingereichte Fassung, falls es sie gibt: Der Dialog startet dann
+    mit ihren Angaben und Belegen, eine Korrektur ändert nur, was nicht stimmte.
+    """
     from server.models import ClaimSubmission
 
     latest = ClaimSubmission.objects.filter(
@@ -402,8 +404,21 @@ def earlier_receipts(activity, kind, user):
         **({'tour': activity} if kind == 'tour' else {'instruction': activity}),
     ).defer('pdf').order_by('-version').first()
     if latest is None:
-        return []
-    return [receipt_files.as_json(r) for r in latest.receipts.filter(user=user)]
+        return dict(receipts=[], previous=None)
+    return dict(receipts=own_receipts(latest, user), previous=version_json(latest))
+
+
+def own_receipts(submission, user):
+    from server import receipts as receipt_files
+    return [receipt_files.as_json(r) for r in submission.receipts.filter(user=user)]
+
+
+def version_json(submission):
+    """Eine eingereichte Fassung für den Dialog: Stand und die eingereichten Angaben."""
+    return dict(
+        id=submission.pk, version=submission.version, stage=submission.stage,
+        confirmed=submission.confirmed, paid=submission.paid is not None, data=submission.data,
+    )
 
 
 def rates():

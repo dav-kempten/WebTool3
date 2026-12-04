@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, model, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -25,13 +25,16 @@ import {
   ClaimExpense,
   ClaimInput,
   ClaimKind,
+  ClaimPreviousVersion,
   ClaimReceipt,
   ClaimResult,
   ClaimSubmission,
   CLAIM_PDF_ESTIMATE,
   RECEIPT_LIMIT,
   RECEIPT_SHRINK,
+  CLAIM_STAGES,
   inputFromDefaults,
+  inputFromSubmitted,
   submissionStatus,
 } from '../../../models/claim';
 import { formatIban, isValidIban } from '../../util/iban';
@@ -74,6 +77,8 @@ export class ClaimDialog {
   readonly kind = input.required<ClaimKind>();
   readonly eventId = input.required<number>();
   readonly visible = model(false);
+  /** Blanko-Formular: gleich die Korrektur dieser eingereichten Abrechnung öffnen. */
+  readonly correct = input<number | null>(null);
 
   readonly defaults = signal<ClaimDefaults | null>(null);
   readonly claim = signal<ClaimInput | null>(null);
@@ -129,6 +134,38 @@ export class ClaimDialog {
       label: `Korrektur von: ${r.reference ? r.reference + ' ' : ''}${r.title} (Fassung ${r.version})`,
     })),
   ]);
+  /**
+   * Die eigene eingereichte Fassung, die eine Korrektur ersetzt: bei Tour und
+   * Kurs aus der Vorbelegung, beim Blanko-Formular die gewählte.
+   */
+  readonly previousVersion = computed<ClaimPreviousVersion | null>(() => {
+    if (this.isBlank()) {
+      const replaces = this.claim()?.replaces;
+      return this.defaults()?.replaceable?.find((r) => r.id === replaces) ?? null;
+    }
+    return this.defaults()?.previous ?? null;
+  });
+  /** Eine Korrektur: nur, wenn die gewählte Person man selbst ist. */
+  readonly isCorrection = computed(() => this.canSubmit() && this.previousVersion() !== null);
+
+  stageLabel(version: ClaimPreviousVersion): string {
+    return CLAIM_STAGES[version.stage]?.label ?? 'Eingereicht';
+  }
+
+  /** Blanko: Die gewählte frühere Abrechnung bringt ihre Angaben und Belege mit. */
+  chooseReplaces(id: number | null): void {
+    const replaced = this.defaults()?.replaceable?.find((r) => r.id === id);
+    this.update((c) => {
+      if (replaced) {
+        Object.assign(c, inputFromSubmitted(c, replaced.data));
+      }
+      c.replaces = id;
+    });
+    if (replaced) {
+      this.receipts.set(replaced.receipts ?? []);
+    }
+  }
+
   /** Die Geschäftsstelle rechnet für jede Person der Leitung ab, Trainer nur für sich. */
   readonly canChooseTrainer = computed(
     () => this.auth.isOfficeOrAbove() && (this.defaults()?.trainers.length ?? 0) > 1,
@@ -205,7 +242,8 @@ export class ClaimDialog {
     // Bei jedem Öffnen frisch aus den Daten der Veranstaltung vorbelegen.
     effect(() => {
       if (this.visible()) {
-        this.load();
+        // Ohne Abhängigkeiten: load() liest und schreibt Vorbelegung und Eingaben.
+        untracked(() => this.load());
       }
     });
 
@@ -238,6 +276,10 @@ export class ClaimDialog {
         this.defaults.set(defaults);
         this.claim.set(inputFromDefaults(defaults));
         this.receipts.set(defaults.receipts ?? []);
+        const correct = this.correct();
+        if (this.isBlank() && correct != null && defaults.replaceable?.some((r) => r.id === correct)) {
+          this.chooseReplaces(correct);
+        }
       },
       error: () => this.loadError.set(true),
     });

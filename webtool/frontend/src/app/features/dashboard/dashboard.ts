@@ -18,6 +18,7 @@ import { RequirementPanel } from './requirement-panel/requirement-panel';
 import { SupportBox } from './support-box/support-box';
 import { BetaPanel } from './beta-panel/beta-panel';
 import { ClaimsPanel } from './claims-panel/claims-panel';
+import { MyClaimsPanel } from './my-claims-panel/my-claims-panel';
 import { ClaimDialog } from '../../shared/dialogs/claim-dialog/claim-dialog';
 import { FeatureKey, FeatureService } from '../../core/services/feature.service';
 
@@ -59,6 +60,7 @@ const MY_EVENT_STATES: number[] = getStatesOfGroup(StatesGroup.All).filter((s) =
     SupportBox,
     BetaPanel,
     ClaimsPanel,
+    MyClaimsPanel,
     ClaimDialog,
   ],
   templateUrl: './dashboard.html',
@@ -94,6 +96,11 @@ export class Dashboard {
   /** Eingereichte Abrechnungen prüft und zahlt die Geschäftsstelle aus. */
   readonly showClaims = computed(
     () => this.auth.isOfficeOrAbove() && this.features.isEnabled(FeatureKey.claim),
+  );
+
+  /** "Meine Abrechnungen": für alle, die selbst Touren oder Kurse leiten oder begleiten. */
+  readonly showMyClaims = computed(
+    () => this.auth.permission().guideId != null && this.features.isEnabled(FeatureKey.claim),
   );
 
   /** Das Blanko-Formular, für Abrechnungen ohne Veranstaltung im WebTool. */

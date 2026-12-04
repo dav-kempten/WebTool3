@@ -129,6 +129,10 @@
     </div>
   }
 
+  @if (showMyClaims()) {
+    <avk-my-claims-panel class="avk-dashboard-my-claims" />
+  }
+
   @if (isLoggedIn()) {
     <avk-requirement-panel class="avk-dashboard-requirements" />
   }

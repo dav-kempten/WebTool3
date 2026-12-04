@@ -1,0 +1,70 @@
+<p-card>
+  <div class="avk-my-claims-head">
+    <h2>Meine Abrechnungen</h2>
+    <span class="avk-my-claims-sub">
+      Eingereichte Abrechnungen kannst du jederzeit selbst korrigieren – die neue Fassung ersetzt die alte.
+    </span>
+  </div>
+
+  @if (pending().length) {
+    <h3>Noch abzurechnen</h3>
+    <ul class="avk-my-claims-list">
+      @for (row of pending(); track row.kind + row.id) {
+        <li>
+          <a [routerLink]="link(row)" class="avk-my-claims-event">
+            <span class="avk-my-claims-ref">{{ row.reference }}</span>
+            <span>{{ row.title }}</span>
+          </a>
+          <span class="avk-my-claims-muted">{{ row.startDate | date: 'dd.MM.yyyy' }} · {{ row.stateName }}</span>
+          <span></span>
+          <p-button label="Abrechnen" icon="pi pi-calculator" size="small" [outlined]="true" (onClick)="claim(row)" />
+        </li>
+      }
+    </ul>
+  }
+
+  @if (submitted().length) {
+    <h3>Eingereicht, noch nicht ausgezahlt</h3>
+    <ul class="avk-my-claims-list">
+      @for (s of submitted(); track s.id) {
+        <li>
+          <span class="avk-my-claims-event">
+            <span class="avk-my-claims-ref">{{ s.reference || 'Blanko' }}</span>
+            <span>{{ s.title }}</span>
+          </span>
+          <span class="avk-my-claims-muted">
+            Fassung {{ s.version }} · {{ s.confirmed | date: 'dd.MM.yyyy' }} · {{ euro(s.total) }}
+          </span>
+          <p-tag [value]="stage(s).label" [severity]="stage(s).severity" />
+          @if (canCorrect(s)) {
+            <p-button label="Korrigieren" icon="pi pi-pencil" size="small"
+                      [severity]="s.stage === 'query' ? 'warn' : 'secondary'" [outlined]="s.stage !== 'query'"
+                      (onClick)="correct(s)" />
+          } @else {
+            <span></span>
+          }
+          @if (s.stage === 'query' && s.query) {
+            <p class="avk-my-claims-question">
+              <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+              Rückfrage der Geschäftsstelle: {{ s.query }}
+            </p>
+          }
+        </li>
+      }
+    </ul>
+  }
+
+  @if (empty()) {
+    <p class="avk-my-claims-muted">Nichts offen – alles abgerechnet und ausgezahlt.</p>
+  }
+</p-card>
+
+@if (target(); as t) {
+  <avk-claim-dialog
+    [kind]="t.kind"
+    [eventId]="t.id"
+    [correct]="t.correct"
+    [visible]="showDialog()"
+    (visibleChange)="dialogVisibleChange($event)"
+  />
+}

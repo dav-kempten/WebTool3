@@ -425,3 +425,55 @@ def test_no_code_without_an_iban(tour):
     response = client_for(tour.guide).post(BLANK + 'submit/', blank_body(iban=''), format='json')
     assert response.status_code == 400
     assert not ClaimSubmission.objects.exists()
+
+
+# --- Meine Abrechnungen und Korrigieren -----------------------------------------------
+
+MINE = f'{CLAIMS}mine/'
+
+
+def test_my_claims_list_what_is_still_to_claim_and_what_is_unpaid(tour, fake_pdf):
+    from server.tests.helpers import state
+
+    mine = client_for(tour.guide).get(MINE).json()
+    assert [(row['id'], row['kind']) for row in mine['pending']] == [(tour.pk, 'tour')]
+    assert mine['submitted'] == []
+
+    pk = submitted(tour)
+    mine = client_for(tour.guide).get(MINE).json()
+    assert mine['pending'] == []
+    assert [s['id'] for s in mine['submitted']] == [pk]
+
+    # Das Team rechnet für sich ab: bei ihm ist die Tour noch offen.
+    assert [row['id'] for row in client_for(tour.team.get()).get(MINE).json()['pending']] == [tour.pk]
+
+    # Ausgezahlt ist nicht mehr offen.
+    ClaimSubmission.objects.filter(pk=pk).update(paid=timezone.now())
+    assert client_for(tour.guide).get(MINE).json()['submitted'] == []
+
+    # Noch nicht durchgeführt: nichts abzurechnen.
+    tour.state = state('Fertig')
+    tour.save()
+    assert client_for(make_guide('neu')).get(MINE).json() == {'pending': [], 'submitted': []}
+
+
+def test_a_correction_starts_from_the_submitted_version(tour, fake_pdf):
+    defaults = client_for(tour.guide).get(f'/api/frontend/tours/{tour.pk}/claim/').json()
+    assert defaults['previous'] is None
+
+    pk, code = request_code(tour, carKm=123, note='erste Fassung')
+    confirm(tour.guide, pk, code)
+
+    defaults = client_for(tour.guide).get(f'/api/frontend/tours/{tour.pk}/claim/').json()
+    assert defaults['previous']['id'] == pk and defaults['previous']['version'] == 1
+    assert defaults['previous']['data']['carKm'] == 123
+    assert defaults['previous']['data']['note'] == 'erste Fassung'
+    # Die Fassung des Leiters ist nicht die des Teams.
+    team = client_for(tour.team.get()).get(f'/api/frontend/tours/{tour.pk}/claim/').json()
+    assert team['previous'] is None
+
+
+def test_the_receipt_mail_explains_how_to_correct(tour, fake_pdf):
+    submitted(tour)
+    trainer = next(m for m in mail.outbox if m.to == ['leiter@example.org'] and 'Eingegangen' in m.subject)
+    assert 'Meine Abrechnungen' in trainer.body and 'Korrigieren' in trainer.body
