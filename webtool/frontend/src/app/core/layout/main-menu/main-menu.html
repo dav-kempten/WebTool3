@@ -1,7 +1,10 @@
 <p-menubar [model]="navItems" class="avk-menubar">
   <ng-template #start>
     <a routerLink="/dashboard" class="avk-brand">
-      <i class="pi pi-mountain"></i>
+      <!-- PrimeIcons hat kein Berg-Icon: eine eigene Silhouette in Textfarbe. -->
+      <svg class="avk-brand-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M1.5 20 8.5 7.5l3.4 6 2.6-4.3L22.5 20Z" fill="currentColor" />
+      </svg>
       <span>WebTool</span>
     </a>
     <avk-breadcrumb-bar />

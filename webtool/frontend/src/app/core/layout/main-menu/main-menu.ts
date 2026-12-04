@@ -52,7 +52,7 @@ export class MainMenu {
     },
     {
       label: 'Jugend',
-      icon: 'pi pi-star',
+      icon: 'pi pi-face-smile',
       routerLink: '/youth',
       items: [
         { label: 'Jugend on Tour', routerLink: '/youth', fragment: 'tours' },
