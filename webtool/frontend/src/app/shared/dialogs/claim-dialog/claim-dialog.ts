@@ -149,6 +149,11 @@ export class ClaimDialog {
     return this.defaults()?.trainers.find((t) => t.id === claim?.trainerId)?.level ?? null;
   });
   readonly hasEstimatedDays = computed(() => this.claim()?.days.some((d) => d.estimated) ?? false);
+  /** Eine Nacht über der Pauschale: dafür muss der Beleg unbedingt mit eingereicht werden. */
+  readonly nightNeedsReceipt = computed(() => {
+    const flat = Number(this.defaults()?.rates.nightFlat ?? 25);
+    return this.claim()?.nights.some((n) => n.receipt != null && n.receipt > flat) ?? false;
+  });
   /** Eingetragen, aber falsch (Länge oder Prüfziffer). */
   readonly ibanInvalid = computed(() => {
     const iban = this.claim()?.iban ?? '';

@@ -534,6 +534,14 @@ def block(title, rows, sum_label, extra=''):
     )
 
 
+def night_needs_receipt(data):
+    """Eine Nacht über der Pauschale: dafür muss der Beleg unbedingt mit eingereicht werden."""
+    return any(n.get('receipt') is not None and n['receipt'] > NIGHT_FLAT for n in data.get('nights', []))
+
+
+NIGHT_RECEIPT_NOTE = f'Übernachtungskosten über {euro_text(NIGHT_FLAT)}: Der Beleg muss unbedingt mit eingereicht werden.'
+
+
 def value_or_blank(value):
     return tex(value) if value not in (None, '') else '\\claimBlank'
 
@@ -592,6 +600,8 @@ def claim_source(kind, data, claim, info, submitted=None):
     ]
     if dates:
         parts.append(f'\\claimSmall{{Termine: {tex(dates)}}}')
+    if night_needs_receipt(data):
+        parts.append(f'\\claimSmall{{\\textbf{{{tex(NIGHT_RECEIPT_NOTE)}}}}}')
     parts.append(block('Fahrtkosten', claim.travel, 'Summe Fahrtkosten', tex(route)))
     parts.append(block('Sonstiges (nur mit vorliegenden Originalbelegen)', claim.expenses, 'Summe Sonstiges'))
     if (data.get('note') or '').strip():

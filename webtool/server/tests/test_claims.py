@@ -310,6 +310,17 @@ def test_pdf_source_follows_the_form(course):
     assert 'Mitgliederverwaltung' not in source
 
 
+def test_pdf_source_asks_for_the_receipt_of_an_expensive_night(course):
+    info = claims.defaults(course, 'course', course.guide.user)
+    for nights, expected in (([], False), ([{'receipt': None}], False), ([{'receipt': '25'}], False),
+                             ([{'receipt': None}, {'receipt': '38.50'}], True)):
+        data = claims.ClaimInputSerializer(data=dict(claim_input(course), nights=nights))
+        data.is_valid(raise_exception=True)
+        data = dict(data.validated_data)
+        source = claims.claim_source('course', data, claims.compute(dict(data, kind='course')), info)
+        assert ('Der Beleg muss unbedingt mit eingereicht werden' in source) is expected, nights
+
+
 def test_pdf_source_prints_a_given_iban_instead_of_the_blank(course):
     data = claim_input(course, iban='DE02 1203 0000 0000 2020 51', bank='Sparkasse Allgäu')
     claim = claims.compute(dict(data, kind='course'))

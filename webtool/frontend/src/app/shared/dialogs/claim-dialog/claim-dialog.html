@@ -190,6 +190,11 @@
             </div>
           }
         </div>
+        @if (nightNeedsReceipt()) {
+          <p class="avk-claim-warn-text">
+            ⚠ Übernachtungskosten über {{ euro(d.rates.nightFlat) }}: Der Beleg muss unbedingt mit eingereicht werden.
+          </p>
+        }
         <p-button label="Nacht" icon="pi pi-plus" [text]="true" size="small" (onClick)="addNight()" />
       </section>
 

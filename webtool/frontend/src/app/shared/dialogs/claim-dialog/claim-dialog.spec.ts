@@ -211,6 +211,16 @@ describe('ClaimDialog', () => {
     expect(claim.nights).toEqual([{ receipt: 42 }]);
     expect(claim.expenses).toEqual([{ label: 'Liftkarte', amount: 38 }]);
   });
+  it('asks for the receipt once a night costs more than the flat rate', () => {
+    const { dialog } = setup();
+    dialog.addNight();
+    expect(dialog.nightNeedsReceipt()).toBe(false);
+    dialog.setNight(0, 25);
+    expect(dialog.nightNeedsReceipt()).toBe(false);
+    dialog.setNight(0, 38);
+    expect(dialog.nightNeedsReceipt()).toBe(true);
+  });
+
 
   it('lets only the office choose another trainer, taking over their data', () => {
     expect(setup(false).dialog.canChooseTrainer()).toBe(false);
