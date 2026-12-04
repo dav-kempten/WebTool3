@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class ClaimSubmission(models.Model):
@@ -50,6 +51,30 @@ class ClaimSubmission(models.Model):
     trainer_name = models.CharField('Name', max_length=100)
 
     status = models.CharField('Status', max_length=12, choices=STATUS_CHOICES, default=PENDING)
+
+    # Wie weit die Geschäftsstelle ist (server/claim_office.py). Maßgeblich bei der
+    # neuesten Fassung eines Vorgangs; eine Korrektur fängt wieder bei "eingereicht" an.
+    STAGE_SUBMITTED = 'submitted'
+    STAGE_WORKING = 'working'
+    STAGE_QUERY = 'query'
+    STAGE_APPROVED = 'approved'
+    STAGE_PAID = 'paid'
+    STAGE_CHOICES = (
+        (STAGE_SUBMITTED, 'Eingereicht'),
+        (STAGE_WORKING, 'In Bearbeitung'),
+        (STAGE_QUERY, 'Rückfrage'),
+        (STAGE_APPROVED, 'Geprüft'),
+        (STAGE_PAID, 'Ausgezahlt'),
+    )
+    stage = models.CharField('Bearbeitungsstand', max_length=10, choices=STAGE_CHOICES, default=STAGE_SUBMITTED)
+    handler = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+', verbose_name='In Bearbeitung von',
+    )
+    # Die offene Rückfrage an den Trainer; er sieht sie im Abrechnungsdialog.
+    query = models.TextField('Rückfrage', blank=True, default='')
+    # Beginn der Veranstaltung, für den Saisonfilter -- auch wenn Tour oder Kurs verschwinden.
+    event_date = models.DateField('Veranstaltung am', null=True, blank=True)
     version = models.PositiveSmallIntegerField('Fassung', null=True, blank=True)
     data = models.JSONField('Angaben')
     total = models.DecimalField('Ergebnis', max_digits=9, decimal_places=2)
@@ -83,3 +108,54 @@ class ClaimSubmission(models.Model):
         verbose_name = 'Eingereichte Abrechnung'
         verbose_name_plural = 'Eingereichte Abrechnungen'
         ordering = ('-confirmed', '-created')
+
+
+class ClaimEvent(models.Model):
+    """Ein Eintrag in der Historie einer Abrechnung: wer wann was getan hat.
+
+    Gehört zu der Fassung, an der es geschah; die Historie eines Vorgangs sind
+    die Einträge all seiner Fassungen. Interne Notizen sieht der Trainer nie.
+    """
+
+    SUBMITTED = 'submitted'
+    TAKE = 'take'
+    RELEASE = 'release'
+    QUERY = 'query'
+    UNQUERY = 'unquery'
+    APPROVE = 'approve'
+    UNAPPROVE = 'unapprove'
+    PAY = 'pay'
+    UNPAY = 'unpay'
+    NOTE = 'note'
+    ACTION_CHOICES = (
+        (SUBMITTED, 'Eingereicht'),
+        (TAKE, 'Übernommen'),
+        (RELEASE, 'Freigegeben'),
+        (QUERY, 'Rückfrage'),
+        (UNQUERY, 'Rückfrage zurückgenommen'),
+        (APPROVE, 'Geprüft'),
+        (UNAPPROVE, 'Geprüft zurückgenommen'),
+        (PAY, 'Ausgezahlt'),
+        (UNPAY, 'Ausgezahlt zurückgenommen'),
+        (NOTE, 'Notiz'),
+    )
+
+    submission = models.ForeignKey(
+        ClaimSubmission, on_delete=models.CASCADE, related_name='events', verbose_name='Fassung',
+    )
+    action = models.CharField('Aktion', max_length=10, choices=ACTION_CHOICES)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+', verbose_name='Von',
+    )
+    created = models.DateTimeField('Zeitpunkt', default=timezone.now)
+    text = models.TextField('Text', blank=True, default='')
+    internal = models.BooleanField('Intern', default=False)
+
+    def __str__(self):
+        return '{} {}'.format(self.submission_id, self.action)
+
+    class Meta:
+        verbose_name = 'Historie einer Abrechnung'
+        verbose_name_plural = 'Historie der Abrechnungen'
+        ordering = ('created', 'pk')

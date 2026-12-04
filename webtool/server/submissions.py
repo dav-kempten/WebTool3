@@ -35,8 +35,8 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
-from server import claims, features, printouts
-from server.models import ClaimSubmission, Guide
+from server import claim_office, claims, features, printouts
+from server.models import ClaimEvent, ClaimSubmission, Guide
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +76,13 @@ def event_of(activity, kind):
 
 def activity_of(submission):
     return submission.tour if submission.kind == 'tour' else submission.instruction
+
+
+def start_of(activity, kind, data):
+    """Beginn der Veranstaltung, für den Saisonfilter der Geschäftsstelle."""
+    if activity is not None:
+        return event_of(activity, kind).start_date
+    return data.get('eventBegin')
 
 
 # --- 1. Code anfordern ----------------------------------------------------------
@@ -124,6 +131,7 @@ def send_code(request, guide, kind, data, activity=None, reference='', title='',
         title=title[:200],
         guide=guide,
         trainer_name=data['name'].strip()[:100],
+        event_date=start_of(activity, kind, data),
         data=json.loads(json.dumps(data, cls=DjangoJSONEncoder)),
         total=claims.compute(dict(data, kind=kind)).total,
         code_hash=make_password(code),
@@ -378,8 +386,11 @@ def confirm(request, submission):
         submission.code_hash = ''
         if submission.blank and not submission.series:
             submission.series = submission.pk
+        claim_office.carry_over(submission, previous)
         submission.save()
         ClaimSubmission.objects.filter(pk__in=[s.pk for s in current]).update(status=ClaimSubmission.SUPERSEDED)
+        claim_office.record(submission, ClaimEvent.SUBMITTED, request.user,
+                            'Fassung {}'.format(submission.version), when=submission.confirmed)
 
     mailed = send_submitted(submission, previous)
     return Response(dict(SubmissionSerializer(submission).data, mailed=mailed))
@@ -465,14 +476,19 @@ class SubmissionSerializer(serializers.ModelSerializer):
     trainerName = serializers.CharField(source='trainer_name', read_only=True)
     approvedBy = serializers.SerializerMethodField()
     paidBy = serializers.SerializerMethodField()
+    # Der Trainer sieht Stand und offene Rückfrage, nicht aber die internen Notizen.
+    handlerName = serializers.SerializerMethodField()
 
     class Meta:
         model = ClaimSubmission
         fields = (
             'id', 'kind', 'blank', 'eventId', 'reference', 'title', 'trainerId', 'trainerName',
             'version', 'status', 'total', 'confirmed', 'sha256',
-            'approved', 'approvedBy', 'paid', 'paidBy',
+            'approved', 'approvedBy', 'paid', 'paidBy', 'stage', 'query', 'handlerName',
         )
+
+    def get_handlerName(self, obj):
+        return user_name(obj.handler)
 
     def get_eventId(self, obj):
         return obj.tour_id if obj.kind == 'tour' else obj.instruction_id
@@ -505,7 +521,7 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         refuse_while_switched_off()
 
     def get_queryset(self):
-        queryset = ClaimSubmission.objects.select_related('approved_by', 'paid_by').defer('pdf')
+        queryset = ClaimSubmission.objects.select_related('approved_by', 'paid_by', 'handler').defer('pdf')
         if not self.request.user.is_staff:
             queryset = queryset.filter(guide__user=self.request.user)
         if self.action == 'confirm':
@@ -566,7 +582,6 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         serializer = MarkSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         marks = serializer.validated_data
-        now = timezone.now()
 
         approved = marks.get('approved', submission.approved is not None)
         paid = marks.get('paid', submission.paid is not None)
@@ -575,13 +590,51 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         if paid and submission.status == ClaimSubmission.SUPERSEDED and submission.paid is None:
             raise ValidationError({'detail': 'Diese Fassung ist ersetzt; ausgezahlt wird die neueste.'})
 
-        if approved and submission.approved is None:
-            submission.approved, submission.approved_by = now, request.user
-        elif not approved:
-            submission.approved, submission.approved_by = None, None
-        if paid and submission.paid is None:
-            submission.paid, submission.paid_by = now, request.user
-        elif not paid:
-            submission.paid, submission.paid_by = None, None
-        submission.save(update_fields=['approved', 'approved_by', 'paid', 'paid_by'])
+        with transaction.atomic():
+            claim_office.sync_marks(submission, request.user, marks.get('approved'), marks.get('paid'))
         return Response(SubmissionSerializer(submission).data)
+
+    # --- Reiter "Abrechnungen" der Geschäftsstelle (server/claim_office.py) ---
+
+    @action(detail=False, methods=['get'])
+    def processes(self, request):
+        """Ein Vorgang je Zeile: die neueste Fassung jeder Abrechnung."""
+        claim_office.require_office(request.user)
+        response = Response(claim_office.ProcessSerializer(claim_office.processes(), many=True).data)
+        response['Cache-Control'] = 'no-store'
+        return response
+
+    @action(detail=False, methods=['get'])
+    def count(self, request):
+        """Für den Zähler am Reiter: noch nicht angefasste Abrechnungen."""
+        claim_office.require_office(request.user)
+        response = Response({'submitted': claim_office.pending_count()})
+        response['Cache-Control'] = 'no-store'
+        return response
+
+    @action(detail=True, methods=['get'])
+    def history(self, request, pk=None):
+        claim_office.require_office(request.user)
+        response = Response(claim_office.history(self.get_object()))
+        response['Cache-Control'] = 'no-store'
+        return response
+
+    @action(detail=True, methods=['post'])
+    def act(self, request, pk=None):
+        """Ein Schritt: take, release, query, unquery, approve, unapprove, pay, unpay, note."""
+        claim_office.require_office(request.user)
+        with transaction.atomic():
+            submission = ClaimSubmission.objects.select_for_update().defer('pdf').get(pk=self.get_object().pk)
+            claim_office.act(submission, request.data.get('action'), request.user, request.data.get('text', ''))
+        submission = claim_office.processes().get(pk=submission.pk)
+        return Response(claim_office.ProcessSerializer(submission).data)
+
+    @action(detail=False, methods=['post'], url_path='bulk-paid')
+    def bulk_paid(self, request):
+        claim_office.require_office(request.user)
+        return Response(claim_office.bulk_paid(request))
+
+    @action(detail=False, methods=['post'])
+    def export(self, request):
+        claim_office.require_office(request.user)
+        return claim_office.export(request)
