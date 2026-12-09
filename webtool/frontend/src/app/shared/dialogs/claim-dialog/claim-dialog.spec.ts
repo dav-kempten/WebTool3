@@ -6,7 +6,16 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../core/services/auth.service';
 import { ClaimService } from '../../../core/services/claim.service';
-import { ClaimDefaults, ClaimInput, ClaimReceipt, ClaimResult, ClaimSubmission } from '../../../models/claim';
+import {
+  ClaimDefaults,
+  ClaimEmission,
+  ClaimInput,
+  ClaimReceipt,
+  ClaimResult,
+  ClaimSubmission,
+  emissionForServer,
+  emptyEmission,
+} from '../../../models/claim';
 import { ClaimDialog } from './claim-dialog';
 
 const DEFAULTS: ClaimDefaults = {
@@ -563,6 +572,109 @@ describe('ClaimDialog', () => {
     it('offers earlier blank claims for a correction', () => {
       const { dialog } = setup(false, false, 7, 'blank', BLANK);
       expect(dialog.replaceOptions().map((o) => o.value)).toEqual([null, 4]);
+    });
+  });
+
+  describe('emission balance', () => {
+    const PROPOSED = { ...emptyEmission(), place: 'Oberstdorf', persons: 8, nights: 8 };
+    const WITH_EMISSION: ClaimDefaults = { ...DEFAULTS, emission: PROPOSED, emissionFrom: null };
+    const PREVIOUS = { id: 2, version: 1, stage: 'submitted' as const, confirmed: '2027-04-01T10:00:00+02:00', paid: false, data: {} };
+    const FILLED: Partial<ClaimEmission> = { carsFossil: 2, kmFossil: 240, mealsVegetarian: 3, mealsMeat: 5 };
+
+    function ready(dialog: ClaimDialog): void {
+      dialog.setIban('DE02120300000000202051');
+      dialog.assured.set(true);
+    }
+
+    it('locks the claim until the balance is accepted, with people and kilometres', () => {
+      const { dialog, codeRequests } = setup(false, false, 7, 'instructions', WITH_EMISSION);
+      expect(dialog.emission()).toMatchObject({ place: 'Oberstdorf', persons: 8, kmFossil: null });
+      expect(dialog.claimLocked()).toBe(true);
+      expect(dialog.emissionProblems()).toEqual(['Bitte die Kilometer der Anreise angeben (zusammen mehr als 0).']);
+      dialog.acceptEmission();
+      expect(dialog.emissionAccepted()).toBe(false);
+      ready(dialog);
+      dialog.requestCode();
+      expect(codeRequests).toHaveLength(0);
+
+      dialog.setEmission({ persons: null, ...FILLED });
+      expect(dialog.emissionProblems()).toEqual(['Bitte die Anzahl der Personen angeben (mindestens 1).']);
+      dialog.setEmission({ persons: 8 });
+      dialog.acceptEmission();
+      expect(dialog.claimLocked()).toBe(false);
+      // Leere Felder sind jetzt 0.
+      expect(dialog.emission()).toMatchObject({ busKm: 0, publicKm: 0, mealsVegan: 0, kmFossil: 240 });
+      expect(dialog.emissionSummary()).toContain('2 PKW Benzin/Diesel 240 km');
+
+      dialog.requestCode();
+      expect(codeRequests).toHaveLength(1);
+      expect(codeRequests[0].emission).toMatchObject({ kmFossil: 240, otherKm: 0, mealsMeat: 5, place: 'Oberstdorf' });
+    });
+
+    it('locks the claim again while the balance is being changed', () => {
+      const { dialog } = setup(false, false, 7, 'instructions', WITH_EMISSION);
+      dialog.setEmission(FILLED);
+      dialog.acceptEmission();
+      dialog.editEmission();
+      expect(dialog.claimLocked()).toBe(true);
+    });
+
+    it('sends empty numbers as zero', () => {
+      expect(emissionForServer({ ...PROPOSED, busKm: 30 })).toMatchObject({ busKm: 30, kmFossil: 0, mealsMeat: 0, nights: 8 });
+    });
+
+    it('wants kilometres with cars and cars with kilometres', () => {
+      const { dialog } = setup(false, false, 7, 'instructions', WITH_EMISSION);
+      dialog.setEmission({ busKm: 50, carsFossil: 2 });
+      expect(dialog.emissionProblems()).toEqual(['Kilometer PKW fossil fehlen.']);
+      dialog.setEmission({ kmFossil: 240, kmElectric: 30 });
+      expect(dialog.emissionProblems()).toEqual(['Anzahl PKW elektrisch fehlt.']);
+    });
+
+    it('counts meals per kind, so the shares always add up to a hundred', () => {
+      const { dialog } = setup(false, false, 7, 'instructions', WITH_EMISSION);
+      expect(dialog.mealShares()).toBeNull();
+      dialog.setEmission({ mealsVegan: 3, mealsVegetarian: 3, mealsMeat: 3 });
+      const shares = dialog.mealShares()!;
+      expect(shares.total).toBe(9);
+      expect(shares.vegan + shares.vegetarian + shares.meat).toBeCloseTo(100);
+      expect(dialog.percent(shares.vegan)).toBe('33,33');
+    });
+
+    it('drops the hut once there are no nights', () => {
+      const { dialog } = setup(false, false, 7, 'instructions', WITH_EMISSION);
+      dialog.setEmission({ alpineHut: true });
+      expect(dialog.emission()?.alpineHut).toBe(true);
+      dialog.setEmission({ nights: 0 });
+      expect(dialog.emission()?.alpineHut).toBe(false);
+    });
+
+    it('counts ones own submitted balance as accepted, not that of a colleague', () => {
+      const own = { ...DEFAULTS, emission: { ...PROPOSED, ...FILLED }, emissionFrom: null, previous: PREVIOUS };
+      expect(setup(false, false, 7, 'instructions', own).dialog.claimLocked()).toBe(false);
+      TestBed.resetTestingModule();
+      const colleague = { ...own, previous: null, emissionFrom: 'Hans Helfer' };
+      expect(setup(false, false, 7, 'instructions', colleague).dialog.claimLocked()).toBe(true);
+    });
+
+    it('does not lock the office making the PDF for someone else', () => {
+      const { dialog } = setup(true, false, 99, 'instructions', WITH_EMISSION);
+      expect(dialog.claimLocked()).toBe(false);
+    });
+
+    it('takes over the balance of a blank claim being corrected', () => {
+      const blank: ClaimDefaults = {
+        ...DEFAULTS, blank: true, emission: emptyEmission(),
+        replaceable: [{
+          ...PREVIOUS, id: 4, title: 'Kletterkurs', reference: '', total: '10.00', receipts: [],
+          data: { eventTitle: 'Kletterkurs' }, emission: { ...PROPOSED, ...FILLED },
+        }],
+      };
+      const { dialog } = setup(false, false, 7, 'blank', blank);
+      expect(dialog.claimLocked()).toBe(true);
+      dialog.chooseReplaces(4);
+      expect(dialog.emission()).toMatchObject({ persons: 8, kmFossil: 240 });
+      expect(dialog.claimLocked()).toBe(false);
     });
   });
 });

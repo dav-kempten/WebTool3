@@ -23,6 +23,8 @@ dependencies = [
     'nh3>=0.2.18',
     # Belege zur Abrechnung (server/receipts.py): Fotos drehen, verkleinern, Graustufen.
     'pillow>=11',
+    # Emissionsbilanz als Excel-Datei für die Geschäftsstelle (server/emissions.py).
+    'openpyxl>=3.1',
 ]
 
 [project.optional-dependencies]

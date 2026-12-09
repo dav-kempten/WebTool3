@@ -136,6 +136,117 @@
         </p>
       }
 
+      <!-- Emissionsbilanz: Pflicht vor dem Einreichen (server/emissions.py) -->
+      @if (emission(); as e) {
+        <section class="avk-claim-emission" [class.avk-claim-emission-open]="!emissionAccepted()">
+          <h3>
+            Emissionsbilanz
+            <span class="avk-claim-muted">{{ emissionAccepted() ? 'übernommen' : 'zuerst ausfüllen und übernehmen, dann folgt die Abrechnung – leere Felder zählen als 0' }}</span>
+          </h3>
+          @if (emissionAccepted()) {
+            <div class="avk-claim-emission-summary">
+              <i class="pi pi-check-circle" aria-hidden="true"></i>
+              <span>{{ emissionSummary() }}</span>
+              <p-button label="Ändern" icon="pi pi-pencil" [text]="true" size="small" (onClick)="editEmission()" />
+            </div>
+          } @else {
+          @if (d.emissionFrom) {
+            <p class="avk-claim-muted">
+              Übernommen aus der Abrechnung von {{ d.emissionFrom }} – bitte prüfen und bei Bedarf korrigieren.
+            </p>
+          }
+          <div class="avk-claim-grid">
+            <label class="avk-claim-field">
+              <span>Anzahl Personen * <small class="avk-claim-muted">mit Leitung</small></span>
+              <p-inputnumber [ngModel]="e.persons" (ngModelChange)="setEmission({ persons: $event })" [min]="0" [max]="9999" size="small" />
+            </label>
+            <label class="avk-claim-field avk-claim-span2">
+              <span>Veranstaltungsort *</span>
+              <input pInputText pSize="small" maxlength="100" [ngModel]="e.place" (ngModelChange)="setEmission({ place: $event })"
+                     [placeholder]="c.eventPlace || 'z. B. Grasgehren'" />
+            </label>
+          </div>
+
+          <div class="avk-claim-subhead">
+            Anreise
+            <span class="avk-claim-muted">Kilometer je Zeile zusammengezählt über alle Fahrzeuge bzw. Personen, Hin- und Rückweg</span>
+          </div>
+          <div class="avk-claim-table avk-claim-travel" role="group" aria-label="Anreise">
+            <span class="avk-claim-th">Verkehrsmittel</span>
+            <span class="avk-claim-th">Anzahl</span>
+            <span class="avk-claim-th">Kilometer gesamt</span>
+            @for (row of travelRows; track row.km) {
+              <span class="avk-claim-row-label" [class.avk-claim-row-bad]="pairBroken(e, row)">
+                {{ row.label }}
+                @if (row.hint) {
+                  <small class="avk-claim-muted">{{ row.hint }}</small>
+                }
+              </span>
+              @if (row.count; as count) {
+                <p-inputnumber [ngModel]="e[count]" (ngModelChange)="setEmissionValue(count, $event)" [min]="0" [max]="9999"
+                               [suffix]="' ' + row.unit" [placeholder]="row.unit" size="small" [ariaLabel]="row.label + ': ' + row.unit" />
+              } @else {
+                <span class="avk-claim-muted avk-claim-none">–</span>
+              }
+              <p-inputnumber [ngModel]="e[row.km]" (ngModelChange)="setEmissionValue(row.km, $event)" [min]="0" [max]="100000"
+                             suffix=" km" placeholder="km" size="small" [ariaLabel]="row.label + ': Kilometer'" />
+            }
+          </div>
+
+          <div class="avk-claim-subhead">
+            Übernachtung
+            <span class="avk-claim-muted">Personen × Nächte, z. B. 8 Personen und 2 Nächte = 16</span>
+          </div>
+          <div class="avk-claim-grid">
+            <label class="avk-claim-field">
+              <span>Übernachtungen</span>
+              <p-inputnumber [ngModel]="e.nights" (ngModelChange)="setEmission({ nights: $event })" [min]="0" [max]="9999" size="small" />
+            </label>
+            @if (e.nights) {
+              <div class="avk-claim-field avk-claim-span2 avk-claim-check">
+                <p-checkbox inputId="avk-claim-hut" [binary]="true" [ngModel]="e.alpineHut" (ngModelChange)="setEmission({ alpineHut: $event })" />
+                <label for="avk-claim-hut">Übernachtung auf einer Alpenvereinshütte</label>
+              </div>
+            }
+          </div>
+
+          <div class="avk-claim-subhead">
+            Verpflegung
+            <span class="avk-claim-muted">nur gekaufte Mahlzeiten (Hütte, Gasthaus), Anzahl je Art</span>
+          </div>
+          @let m = mealShares();
+          <div class="avk-claim-table avk-claim-meals" role="group" aria-label="Gekaufte Mahlzeiten">
+            <span class="avk-claim-th">Vegan</span>
+            <span class="avk-claim-th">Vegetarisch</span>
+            <span class="avk-claim-th">Mit Fleisch</span>
+            <span class="avk-claim-th">Gesamt</span>
+            <p-inputnumber [ngModel]="e.mealsVegan" (ngModelChange)="setEmission({ mealsVegan: $event })" [min]="0" [max]="9999" size="small" ariaLabel="Mahlzeiten vegan" />
+            <p-inputnumber [ngModel]="e.mealsVegetarian" (ngModelChange)="setEmission({ mealsVegetarian: $event })" [min]="0" [max]="9999" size="small" ariaLabel="Mahlzeiten vegetarisch" />
+            <p-inputnumber [ngModel]="e.mealsMeat" (ngModelChange)="setEmission({ mealsMeat: $event })" [min]="0" [max]="9999" size="small" ariaLabel="Mahlzeiten mit Fleisch" />
+            <strong class="avk-claim-meal-sum">{{ m?.total ?? 0 }}</strong>
+            <small class="avk-claim-muted">{{ m ? percent(m.vegan) + ' %' : '' }}</small>
+            <small class="avk-claim-muted">{{ m ? percent(m.vegetarian) + ' %' : '' }}</small>
+            <small class="avk-claim-muted">{{ m ? percent(m.meat) + ' %' : '' }}</small>
+            <small class="avk-claim-muted">{{ m ? '100 %' : '' }}</small>
+          </div>
+          @for (problem of emissionProblems(); track problem) {
+            <small class="avk-claim-warn-text">{{ problem }}</small>
+          }
+          <div class="avk-claim-emission-accept">
+            <p-button label="Emissionsbilanz übernehmen" icon="pi pi-check" size="small" [disabled]="emissionIncomplete()"
+                      (onClick)="acceptEmission()" />
+          </div>
+          }
+        </section>
+      }
+
+      @if (claimLocked()) {
+        <p class="avk-claim-locked">
+          <i class="pi pi-lock" aria-hidden="true"></i>
+          Die Abrechnung lässt sich bearbeiten, sobald die Emissionsbilanz übernommen ist.
+        </p>
+      } @else {
+
       <!-- Person und Konto -->
       <section>
         <h3>Trainer*in &amp; Konto</h3>
@@ -445,6 +556,8 @@
           } @else if (codeSent() && (submitStep() === 'code' || submitStep() === 'confirming')) {
             <p class="avk-claim-muted">
               Der Code ist an <strong>{{ codeSent()?.email }}</strong> unterwegs und gilt {{ codeSent()?.minutes }} Minuten.
+              Keine Mail da? Schau bitte auch in deinem Spam- bzw. Junk-Ordner nach – der Absender ist
+              <strong>django&#64;dav-kempten.de</strong>.
             </p>
             <div class="avk-claim-code">
               <input pInputText pSize="small" inputmode="numeric" autocomplete="one-time-code" maxlength="7"
@@ -457,7 +570,8 @@
           } @else {
             <p class="avk-claim-muted">
               Wir schicken dir einen Code an deine in der
-              Mitgliederverwaltung hinterlegte E-Mail-Adresse. Mit dem Code reichst du verbindlich ein; die
+              Mitgliederverwaltung hinterlegte E-Mail-Adresse (falls er nicht ankommt: bitte im Spam-Ordner
+              nachsehen). Mit dem Code reichst du verbindlich ein; die
               Abrechnung geht als PDF an die Geschäftsstelle und an dich. Für eine Korrektur reichst du einfach
               noch einmal ein, die neue Fassung ersetzt dann die alte.
             </p>
@@ -469,8 +583,11 @@
               </label>
             </div>
             <p-button [label]="isCorrection() ? 'Code für die Korrektur anfordern' : 'Code anfordern'" icon="pi pi-envelope" [loading]="submitStep() === 'requesting'"
-                      [disabled]="!assured() || !ibanOk() || blankIncomplete() || receiptsMissing() || uploading() > 0"
+                      [disabled]="!assured() || !ibanOk() || blankIncomplete() || emissionIncomplete() || receiptsMissing() || uploading() > 0"
                       (onClick)="requestCode()" />
+            @if (emissionIncomplete()) {
+              <small class="avk-claim-muted">Zum Einreichen oben die Emissionsbilanz vollständig ausfüllen.</small>
+            }
             @if (blankIncomplete()) {
               <small class="avk-claim-muted">{{ isClimbing() ? 'Zum Einreichen oben das Datum und mindestens einen Kurs angeben.' : 'Zum Einreichen oben Veranstaltung und Beginn angeben.' }}</small>
             }
@@ -501,6 +618,8 @@
             }
           </ul>
         </section>
+      }
+
       }
 
       <div class="avk-claim-actions">

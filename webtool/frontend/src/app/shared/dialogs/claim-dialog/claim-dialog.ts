@@ -23,7 +23,9 @@ import {
   ClaimCodeSent,
   ClaimDay,
   ClaimDefaults,
+  ClaimEmission,
   ClaimExpense,
+  EmissionNumber,
   ClaimInput,
   ClaimKind,
   ClaimPreviousVersion,
@@ -35,7 +37,12 @@ import {
   RECEIPT_LIMIT,
   RECEIPT_SHRINK,
   CLAIM_STAGES,
+  emissionForServer,
+  emissionFrom,
+  emissionKm,
+  emissionProblems,
   inputFromDefaults,
+  mealShares,
   inputFromSubmitted,
   submissionStatus,
 } from '../../../models/claim';
@@ -200,11 +207,15 @@ export class ClaimDialog {
     this.update((c) => {
       if (replaced) {
         Object.assign(c, inputFromSubmitted(c, replaced.data));
+        if (replaced.emission && c.emission) {
+          c.emission = emissionFrom(replaced.emission);
+        }
       }
       c.replaces = id;
     });
     if (replaced) {
       this.receipts.set(replaced.receipts ?? []);
+      this.acceptIfValid(!!replaced.emission);
     }
   }
 
@@ -252,6 +263,96 @@ export class ClaimDialog {
   /** Die IBAN ist Pflicht: ohne sie kein PDF und kein Einreichen (die Vorschau rechnet auch ohne). */
   readonly ibanMissing = computed(() => !(this.claim()?.iban ?? '').trim());
   readonly ibanOk = computed(() => !this.ibanInvalid() && !this.ibanMissing());
+
+  // --- Emissionsbilanz (server/emissions.py) ---
+
+  /** Die Bilanz ist Pflicht, außer bei der Kletterschule (dann fehlt sie in der Vorbelegung). */
+  readonly emission = computed(() => (this.isClimbing() ? null : (this.claim()?.emission ?? null)));
+  readonly emissionProblems = computed(() => {
+    const emission = this.emission();
+    return emission ? emissionProblems(emission) : [];
+  });
+  readonly emissionIncomplete = computed(() => this.emissionProblems().length > 0);
+  /**
+   * Erst die Emissionsbilanz, dann die Abrechnung: Wer selbst einreicht, muss
+   * die Bilanz übernehmen, bevor sich der Rest des Formulars öffnet. Die
+   * Geschäftsstelle, die für andere nur das PDF erstellt, bleibt davon frei.
+   */
+  readonly emissionAccepted = signal(false);
+  readonly claimLocked = computed(() => !!this.emission() && this.canSubmit() && !this.emissionAccepted());
+  readonly emissionSummary = computed(() => {
+    const e = this.emission();
+    if (!e) {
+      return '';
+    }
+    const travel = TRAVEL_ROWS.filter((row) => (e[row.km] ?? 0) > 0).map(
+      (row) => `${row.count && e[row.count] ? e[row.count] + ' ' : ''}${row.label} ${e[row.km]} km`,
+    );
+    const shares = this.mealShares();
+    return [
+      `${e.persons} Personen`,
+      e.place,
+      `Anreise ${emissionKm(e)} km (${travel.join(', ')})`,
+      e.nights ? `${e.nights} Übernachtungen${e.alpineHut ? ' auf einer Alpenvereinshütte' : ''}` : 'keine Übernachtung',
+      shares ? `${shares.total} Mahlzeiten` : 'keine gekauften Mahlzeiten',
+    ].join(' · ');
+  });
+
+  /** Übernehmen: leere Felder werden zu 0, dann öffnet sich die Abrechnung. */
+  acceptEmission(): void {
+    if (this.emissionIncomplete()) {
+      return;
+    }
+    this.update((c) => {
+      if (c.emission) {
+        c.emission = emissionForServer(c.emission);
+      }
+    });
+    this.emissionAccepted.set(true);
+  }
+
+  /** Wieder ändern: bis zur erneuten Übernahme ist die Abrechnung gesperrt. */
+  editEmission(): void {
+    this.emissionAccepted.set(false);
+    this.invalidateCode();
+  }
+
+  /** Schon eingereicht und von einem selbst: Die Bilanz gilt als übernommen, wenn sie passt. */
+  private acceptIfValid(own: boolean): void {
+    const emission = this.claim()?.emission;
+    this.emissionAccepted.set(own && !!emission && emissionProblems(emission).length === 0);
+  }
+  readonly mealShares = computed(() => {
+    const emission = this.emission();
+    return emission ? mealShares(emission) : null;
+  });
+
+  /** Die Anreise als Tabelle: je Verkehrsmittel Anzahl und Kilometer nebeneinander. */
+  readonly travelRows = TRAVEL_ROWS;
+
+  /** Anzahl ohne Kilometer oder umgekehrt: die Zeile wird markiert. */
+  pairBroken(emission: ClaimEmission, row: TravelRow): boolean {
+    return !!row.count && !!emission[row.count] !== !!emission[row.km];
+  }
+
+  setEmissionValue(key: EmissionNumber, value: number | null): void {
+    this.setEmission({ [key]: value });
+  }
+
+  setEmission(change: Partial<ClaimEmission>): void {
+    this.update((c) => {
+      if (c.emission) {
+        Object.assign(c.emission, change);
+        if (!c.emission.nights) {
+          c.emission.alpineHut = false;
+        }
+      }
+    });
+  }
+
+  percent(value: number): string {
+    return value.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+  }
 
   // --- Belege (server/receipts.py) ---
 
@@ -337,6 +438,7 @@ export class ClaimDialog {
         this.defaults.set(defaults);
         this.claim.set(inputFromDefaults(defaults));
         this.receipts.set(defaults.receipts ?? []);
+        this.acceptIfValid(!!defaults.previous && !defaults.emissionFrom);
         const correct = this.correct();
         if (this.isBlank() && correct != null && defaults.replaceable?.some((r) => r.id === correct)) {
           this.chooseReplaces(correct);
@@ -579,6 +681,8 @@ export class ClaimDialog {
       !this.canSubmit() ||
       !this.ibanOk() ||
       this.blankIncomplete() ||
+      this.emissionIncomplete() ||
+      this.claimLocked() ||
       this.receiptsMissing() ||
       this.uploading() > 0 ||
       this.submitStep() === 'requesting'
@@ -634,6 +738,23 @@ export class ClaimDialog {
   }
 }
 
+interface TravelRow {
+  label: string;
+  hint?: string;
+  /** Feld der Anzahl; der Sektionsbus hat keine. */
+  count: EmissionNumber | null;
+  unit: string;
+  km: EmissionNumber;
+}
+
+const TRAVEL_ROWS: TravelRow[] = [
+  { label: 'Sektionsbus', count: null, unit: '', km: 'busKm' },
+  { label: 'PKW Benzin/Diesel', count: 'carsFossil', unit: 'PKW', km: 'kmFossil' },
+  { label: 'PKW elektrisch', count: 'carsElectric', unit: 'PKW', km: 'kmElectric' },
+  { label: 'Bahn, Bus (ÖPNV)', hint: 'km aller Personen', count: 'publicPersons', unit: 'Pers.', km: 'publicKm' },
+  { label: 'Sonstiges', hint: 'z. B. Fahrrad', count: 'otherCount', unit: 'Stück', km: 'otherKm' },
+];
+
 type SubmitStep = 'idle' | 'requesting' | 'code' | 'confirming' | 'done';
 
 /** Was das Backend erwartet: ohne Anzeige-Felder, leere Zahlen als null bzw. 0. */
@@ -646,6 +767,7 @@ function clean(claim: ClaimInput): ClaimInput {
     carKm: claim.carKm ?? 0,
     bikeKm: claim.bikeKm ?? 0,
     passengerKm: claim.passengerKm ?? 0,
+    ...(claim.emission ? { emission: emissionForServer(claim.emission) } : {}),
   };
 }
 

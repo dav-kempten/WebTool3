@@ -84,6 +84,9 @@ class ClaimSubmission(models.Model):
     event_date = models.DateField('Veranstaltung am', null=True, blank=True)
     version = models.PositiveSmallIntegerField('Fassung', null=True, blank=True)
     data = models.JSONField('Angaben')
+    # Die Emissionsbilanz der Veranstaltung (server/emissions.py), Pflicht beim
+    # Einreichen außer für die Kletterschule; leer bei Abrechnungen von davor.
+    emission = models.JSONField('Emissionsbilanz', null=True, blank=True)
     total = models.DecimalField('Ergebnis', max_digits=9, decimal_places=2)
     created = models.DateTimeField('Angelegt', auto_now_add=True)
 

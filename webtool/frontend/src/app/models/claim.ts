@@ -88,6 +88,8 @@ export interface ClaimReplaceable extends ClaimPreviousVersion {
   reference: string;
   total: string;
   receipts: ClaimReceipt[];
+  /** Die eingereichte Emissionsbilanz; eine Korrektur übernimmt sie. */
+  emission?: Partial<ClaimEmission> | null;
 }
 
 export type Bahncard = 'none' | 'bc25' | 'bc50';
@@ -120,6 +122,148 @@ export interface ClaimExpense {
   amount: number | null;
 }
 
+/**
+ * Emissionsbilanz der Veranstaltung (server/emissions.py), Pflicht beim
+ * Einreichen außer für die Kletterschule. Kilometer gelten für alle Fahrzeuge
+ * bzw. Personen zusammen, Hin- und Rückweg; Übernachtungen sind Personen × Nächte.
+ * Mahlzeiten zählen je Art, ihre Summe sind die gekauften Mahlzeiten.
+ */
+export interface ClaimEmission {
+  persons: number | null;
+  place: string;
+  busKm: number | null;
+  carsFossil: number | null;
+  kmFossil: number | null;
+  carsElectric: number | null;
+  kmElectric: number | null;
+  publicPersons: number | null;
+  publicKm: number | null;
+  otherCount: number | null;
+  otherKm: number | null;
+  nights: number | null;
+  /** Übernachtung auf einer Alpenvereinshütte (nur mit Übernachtungen). */
+  alpineHut: boolean;
+  mealsVegan: number | null;
+  mealsVegetarian: number | null;
+  mealsMeat: number | null;
+}
+
+export type EmissionNumber = Exclude<keyof ClaimEmission, 'place' | 'alpineHut'>;
+
+export const EMISSION_LABELS: Record<EmissionNumber, string> = {
+  persons: 'Anzahl Personen',
+  busKm: 'Kilometer Sektionsbus',
+  carsFossil: 'Anzahl PKW fossil',
+  kmFossil: 'Kilometer PKW fossil',
+  carsElectric: 'Anzahl PKW elektrisch',
+  kmElectric: 'Kilometer PKW elektrisch',
+  publicPersons: 'Personen ÖPNV',
+  publicKm: 'Gesamtkilometer ÖPNV',
+  otherCount: 'Verkehrsmittel Sonstiges',
+  otherKm: 'Kilometer Sonstiges',
+  nights: 'Übernachtungen',
+  mealsVegan: 'Mahlzeiten vegan',
+  mealsVegetarian: 'Mahlzeiten vegetarisch',
+  mealsMeat: 'Mahlzeiten mit Fleisch',
+};
+
+/** Anzahl und Kilometer gehören zusammen. */
+const EMISSION_PAIRS: [EmissionNumber, EmissionNumber][] = [
+  ['carsFossil', 'kmFossil'],
+  ['carsElectric', 'kmElectric'],
+  ['publicPersons', 'publicKm'],
+  ['otherCount', 'otherKm'],
+];
+
+export function emptyEmission(): ClaimEmission {
+  return {
+    persons: null,
+    place: '',
+    busKm: null,
+    carsFossil: null,
+    kmFossil: null,
+    carsElectric: null,
+    kmElectric: null,
+    publicPersons: null,
+    publicKm: null,
+    otherCount: null,
+    otherKm: null,
+    nights: null,
+    alpineHut: false,
+    mealsVegan: null,
+    mealsVegetarian: null,
+    mealsMeat: null,
+  };
+}
+
+/** Eine gespeicherte Bilanz als Eingabe; was fehlt, bleibt leer. */
+export function emissionFrom(data: Partial<ClaimEmission> | null | undefined): ClaimEmission {
+  const emission = emptyEmission();
+  for (const key of Object.keys(EMISSION_LABELS) as EmissionNumber[]) {
+    const value = data?.[key];
+    emission[key] = value == null ? null : Number(value);
+  }
+  emission.place = typeof data?.place === 'string' ? data.place : '';
+  emission.alpineHut = !!data?.alpineHut;
+  return emission;
+}
+
+/** Die Kilometer der Anreise, über alle Verkehrsmittel. */
+export function emissionKm(emission: ClaimEmission): number {
+  return (
+    (emission.busKm ?? 0) + (emission.kmFossil ?? 0) + (emission.kmElectric ?? 0) + (emission.publicKm ?? 0) + (emission.otherKm ?? 0)
+  );
+}
+
+/**
+ * Was der Übernahme im Weg steht; leer heißt: passt. Leere Zahlenfelder zählen
+ * als 0, aber es muss mindestens eine Person und zusammen mehr als 0 km geben.
+ */
+export function emissionProblems(emission: ClaimEmission): string[] {
+  const problems: string[] = [];
+  if (!emission.place.trim()) {
+    problems.push('Bitte den Veranstaltungsort angeben.');
+  }
+  if (!((emission.persons ?? 0) > 0)) {
+    problems.push('Bitte die Anzahl der Personen angeben (mindestens 1).');
+  }
+  if (emissionKm(emission) <= 0) {
+    problems.push('Bitte die Kilometer der Anreise angeben (zusammen mehr als 0).');
+  }
+  for (const [count, km] of EMISSION_PAIRS) {
+    if (emission[count] && !emission[km]) {
+      problems.push(`${EMISSION_LABELS[km]} fehlen.`);
+    } else if (emission[km] && !emission[count]) {
+      problems.push(`${EMISSION_LABELS[count]} fehlt.`);
+    }
+  }
+  return problems;
+}
+
+/** Für das Backend: leere Zahlenfelder als 0. */
+export function emissionForServer(emission: ClaimEmission): ClaimEmission {
+  const result = { ...emission, place: emission.place.trim() };
+  for (const key of Object.keys(EMISSION_LABELS) as EmissionNumber[]) {
+    result[key] = emission[key] ?? 0;
+  }
+  if (!result.nights) {
+    result.alpineHut = false;
+  }
+  return result;
+}
+
+/** Die Anteile der Mahlzeiten in Prozent; ohne Mahlzeiten null. */
+export function mealShares(emission: ClaimEmission): { total: number; vegan: number; vegetarian: number; meat: number } | null {
+  const vegan = emission.mealsVegan ?? 0;
+  const vegetarian = emission.mealsVegetarian ?? 0;
+  const meat = emission.mealsMeat ?? 0;
+  const total = vegan + vegetarian + meat;
+  if (!total) {
+    return null;
+  }
+  return { total, vegan: (vegan * 100) / total, vegetarian: (vegetarian * 100) / total, meat: (meat * 100) / total };
+}
+
 /** Was der Dialog an das Backend schickt — die korrigierten Angaben. */
 export interface ClaimInput extends Partial<ClaimBlankEvent> {
   trainerId: number | null;
@@ -149,6 +293,8 @@ export interface ClaimInput extends Partial<ClaimBlankEvent> {
   receipts?: number[];
   /** Kletterschule: die gewählten Posten der Preisliste. */
   items?: ClaimClimbingItem[];
+  /** Die Emissionsbilanz; fehlt nur bei der Kletterschule. */
+  emission?: ClaimEmission;
 }
 
 /** Ein hochgeladener Beleg: Foto oder PDF, als Graustufenseiten gespeichert. */
@@ -220,6 +366,10 @@ export interface ClaimDefaults {
   receipts?: ClaimReceipt[];
   /** Die eigene eingereichte Fassung dieser Veranstaltung, sonst null. */
   previous?: ClaimPreviousVersion | null;
+  /** Emissionsbilanz: die zuletzt eingereichte der Veranstaltung, sonst ein Vorschlag (Kletterschule: keine). */
+  emission?: Partial<ClaimEmission> | null;
+  /** Wer aus dem Team sie eingereicht hat, wenn nicht man selbst. */
+  emissionFrom?: string | null;
 }
 
 /** Eine Zeile wie im Formular: Kategorie, Satz, Anzahl, Betrag. */
@@ -272,6 +422,7 @@ export function inputFromDefaults(defaults: ClaimDefaults): ClaimInput {
     participants: defaults.participants,
     invoiceDate: defaults.invoiceDate,
     note: '',
+    ...(defaults.emission ? { emission: emissionFrom(defaults.emission) } : {}),
     ...(defaults.blank
       ? {
           eventKind: (defaults.climbing ? 'climbing' : 'tour') as ClaimEventKind,

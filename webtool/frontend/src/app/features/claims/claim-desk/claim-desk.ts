@@ -16,7 +16,8 @@ import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
 import { TooltipModule } from 'primeng/tooltip';
 import { MessageModule } from 'primeng/message';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { MenuModule } from 'primeng/menu';
+import { ConfirmationService, MenuItem, MessageService } from 'primeng/api';
 
 import { AuthService } from '../../../core/services/auth.service';
 import { ClaimService, claimError } from '../../../core/services/claim.service';
@@ -66,6 +67,7 @@ import {
     TextareaModule,
     TooltipModule,
     MessageModule,
+    MenuModule,
   ],
   templateUrl: './claim-desk.html',
   styleUrls: ['../../../shared/styles/list-page.scss', './claim-desk.scss'],
@@ -86,6 +88,16 @@ export class ClaimDesk {
   readonly loadError = signal('');
   readonly filter = signal<DeskFilter>(DEFAULT_FILTER);
   readonly selection = signal<ClaimProcess[]>([]);
+  /** Emissionsbilanz als Excel: eine Saison je Eintrag (server/emissions.py). */
+  readonly emissionSeasons = signal<number[]>([]);
+  readonly emissionItems = computed<MenuItem[]>(() =>
+    // Die Saisons mit Bilanzen und die der Abrechnungen in der Liste, neueste zuerst.
+    [...new Set([...this.emissionSeasons(), ...seasonsOf(this.rows())])].sort((a, b) => b - a).map((season) => ({
+      label: `Saison ${season}`,
+      icon: 'pi pi-file-excel',
+      command: () => this.claims.downloadEmissions(season),
+    })),
+  );
 
   readonly kindOptions: { label: string; value: KindFilter }[] = [
     { label: 'Alle', value: 'all' },
@@ -133,6 +145,7 @@ export class ClaimDesk {
   }
 
   load(): void {
+    this.loadEmissionSeasons();
     this.claims.processes().subscribe({
       next: (rows) => {
         this.rows.set(rows);
@@ -144,6 +157,19 @@ export class ClaimDesk {
         this.loadError.set(claimError(error, 'Die Abrechnungen konnten nicht geladen werden.'));
       },
     });
+  }
+
+  private loadEmissionSeasons(): void {
+    this.claims.emissionSeasons().subscribe({
+      next: (result) => this.emissionSeasons.set(result.seasons),
+      error: () => this.emissionSeasons.set([]),
+    });
+  }
+
+  /** Das Menü der Saisons; beim Öffnen frisch, falls inzwischen etwas eingereicht wurde. */
+  openEmissionMenu(menu: { toggle: (event: Event) => void }, event: Event): void {
+    menu.toggle(event);
+    this.loadEmissionSeasons();
   }
 
   setFilter(change: Partial<DeskFilter>): void {

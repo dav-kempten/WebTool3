@@ -15,6 +15,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.1.1',
+    changes: [
+      'Vor jeder Abrechnung steht jetzt die Emissionsbilanz der Veranstaltung: wie viele Personen dabei waren, wie ihr angereist seid (je Verkehrsmittel Anzahl und Kilometer), wie oft übernachtet und wie viele Mahlzeiten vegan, vegetarisch oder mit Fleisch gekauft wurden. Leere Felder zählen als 0. Erst wenn du die Bilanz übernommen hast, öffnet sich die Abrechnung; nötig sind der Ort, mindestens eine Person und mehr als 0 km Anreise.',
+      'Hat schon jemand aus dem Team abgerechnet, steht seine Emissionsbilanz schon drin – du prüfst sie nur und übernimmst sie. Die Kletterschule braucht keine.',
+      'Der Code zum Einreichen landet manchmal im Spam-Ordner. Der Dialog weist jetzt darauf hin; Absender ist django@dav-kempten.de.',
+      'Für die Geschäftsstelle: Im Reiter „Abrechnungen“ lädt der Knopf „Emissionsbilanz“ die Bilanz einer Saison als Excel-Datei, aufgeteilt wie die Übersicht der Nachhaltigkeit (Tagestouren, Mehrtagestouren mit und ohne Alpenvereinshütte, jeweils auch mit Öffis).',
+    ],
+  },
+  {
     version: '3.1.0',
     changes: [
       'Abrechnung im WebTool: Durchgeführte oder verschobene Touren und Kurse rechnest du direkt aus der Liste ab. Du bestätigst deine Angaben mit einem Code, den du per E-Mail bekommst; das fertige PDF geht an die Geschäftsstelle und an dich. Eine Unterschrift auf Papier ist nicht mehr nötig, eine IBAN aber Pflicht.',
