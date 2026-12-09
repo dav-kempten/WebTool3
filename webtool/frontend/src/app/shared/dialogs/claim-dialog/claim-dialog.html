@@ -445,6 +445,8 @@
           } @else if (codeSent() && (submitStep() === 'code' || submitStep() === 'confirming')) {
             <p class="avk-claim-muted">
               Der Code ist an <strong>{{ codeSent()?.email }}</strong> unterwegs und gilt {{ codeSent()?.minutes }} Minuten.
+              Keine Mail da? Schau bitte auch in deinem Spam- bzw. Junk-Ordner nach – der Absender ist
+              <strong>django&#64;dav-kempten.de</strong>.
             </p>
             <div class="avk-claim-code">
               <input pInputText pSize="small" inputmode="numeric" autocomplete="one-time-code" maxlength="7"
@@ -457,7 +459,8 @@
           } @else {
             <p class="avk-claim-muted">
               Wir schicken dir einen Code an deine in der
-              Mitgliederverwaltung hinterlegte E-Mail-Adresse. Mit dem Code reichst du verbindlich ein; die
+              Mitgliederverwaltung hinterlegte E-Mail-Adresse (falls er nicht ankommt: bitte im Spam-Ordner
+              nachsehen). Mit dem Code reichst du verbindlich ein; die
               Abrechnung geht als PDF an die Geschäftsstelle und an dich. Für eine Korrektur reichst du einfach
               noch einmal ein, die neue Fassung ersetzt dann die alte.
             </p>
