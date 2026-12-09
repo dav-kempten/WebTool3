@@ -165,6 +165,31 @@ export class ClaimService {
       });
   }
 
+  /** Saisons, für die es eine Emissionsbilanz gibt, und die laufende; neueste zuerst. */
+  emissionSeasons(): Observable<{ seasons: number[] }> {
+    return this.http.get<{ seasons: number[] }>('/api/frontend/claims/emissions/');
+  }
+
+  /** Die Emissionsbilanz einer Saison als Excel-Datei (server/emissions.py). */
+  downloadEmissions(season: number): void {
+    this.http
+      .get('/api/frontend/claims/emissions/', {
+        params: { season },
+        observe: 'response',
+        responseType: 'blob',
+      })
+      .subscribe({
+        next: (response) => saveDownload(response, `Emissionsbilanz_${season}.xlsx`),
+        error: () =>
+          this.messages.add({
+            severity: 'error',
+            summary: 'Download fehlgeschlagen',
+            detail: 'Die Emissionsbilanz konnte nicht erstellt werden.',
+            life: 8000,
+          }),
+      });
+  }
+
   downloadSubmission(submission: Pick<ClaimSubmission, 'id' | 'reference' | 'version'>): void {
     this.http
       .get(`/api/frontend/claims/${submission.id}/pdf/`, { observe: 'response', responseType: 'blob' })

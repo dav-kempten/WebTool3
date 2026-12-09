@@ -481,12 +481,16 @@ def defaults(activity, kind, user):
 
     first, last = events[0], events[-1]
     shuttle = bool(event.shuttle_service)
+    from server import emissions
+    participants = getattr(activity, 'cur_quantity', None) or None
+    place = event.source or event.location or ''
+    nights = nights_of(events)
     return dict(
         kind=kind,
         reference=str(event.reference),
         title=event.title,
         date=event.long_date(with_year=True),
-        place=event.source or event.location or '',
+        place=place,
         begin=moment(first.start_date, first.start_time),
         end=moment(last.end_date or last.start_date, last.end_time),
         leaders=len(trainers),
@@ -499,14 +503,15 @@ def defaults(activity, kind, user):
         level=chosen['level'] if chosen else 1,
         days=[dict(date=d['date'].isoformat(), hours=str(d['hours']), kind=d['kind'], estimated=d['estimated'])
               for d in days],
-        nights=nights_of(events),
+        nights=nights,
         # Mit Sektionsbus/Alpin-Shuttle gibt es kein km-Geld für den Leiter.
         carKm=0 if shuttle else (event.distance or 0),
         shuttle=shuttle,
-        participants=getattr(activity, 'cur_quantity', None) or None,
+        participants=participants,
         invoiceDate=datetime.date.today().isoformat(),
         rates=rates_json(rates_on(days[0]['date'] if days else first.start_date)),
         **previous_version(activity, kind, user),
+        **emissions.defaults(activity, kind, user, len(trainers), participants, place, len(nights)),
     )
 
 

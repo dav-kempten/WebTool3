@@ -30,6 +30,16 @@
         tooltipPosition="bottom"
         (onClick)="exportCsv()"
       />
+      <p-button
+        label="Emissionsbilanz"
+        icon="pi pi-file-excel"
+        severity="secondary"
+        [disabled]="!emissionItems().length"
+        pTooltip="Excel-Datei mit den Emissionsbilanzen einer Saison, je Veranstaltung die zuletzt eingereichten Werte"
+        tooltipPosition="bottom"
+        (onClick)="openEmissionMenu(emissionMenu, $event)"
+      />
+      <p-menu #emissionMenu [model]="emissionItems()" [popup]="true" appendTo="body" />
     </div>
 
     @if (loadError()) {

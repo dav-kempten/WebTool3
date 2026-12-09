@@ -13,6 +13,14 @@ THIS = datetime.date.today().year
 NEXT = THIS + 1
 LAST = THIS - 1
 
+#: Eine vollständige Emissionsbilanz (server/emissions.py), Pflicht beim Einreichen.
+EMISSION = {
+    'persons': 8, 'place': 'Oberstdorf', 'busKm': 0,
+    'carsFossil': 2, 'kmFossil': 180, 'carsElectric': 0, 'kmElectric': 0,
+    'publicPersons': 0, 'publicKm': 0, 'otherCount': 0, 'otherKm': 0,
+    'nights': 0, 'alpineHut': False, 'mealsVegan': 1, 'mealsVegetarian': 2, 'mealsMeat': 5,
+}
+
 
 def day(year, month_day):
     return "{}-{}".format(year, month_day)

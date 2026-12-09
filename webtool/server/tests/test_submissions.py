@@ -19,7 +19,7 @@ from rest_framework.test import APIClient
 
 from server import claims, features, submissions
 from server.models import ClaimSubmission
-from server.tests.helpers import NEXT
+from server.tests.helpers import EMISSION, NEXT
 from server.tests.test_claims import claim_enabled, client_for, make_guide, tour  # noqa: F401 (Fixtures)
 
 pytestmark = pytest.mark.django_db
@@ -46,7 +46,7 @@ def submit_url(tour):
 
 def body(tour, **changes):
     data = {'trainerId': tour.guide.pk, 'name': 'Leiter Muster', 'iban': IBAN,
-            'days': [{'date': f'{NEXT}-07-10', 'hours': '8'}], 'carKm': 100}
+            'days': [{'date': f'{NEXT}-07-10', 'hours': '8'}], 'carKm': 100, 'emission': dict(EMISSION)}
     data.update(changes)
     return data
 
@@ -320,7 +320,7 @@ BLANK = '/api/frontend/claims/blank/'
 def blank_body(**changes):
     data = {'name': 'Leiter Muster', 'iban': IBAN, 'eventKind': 'course', 'eventTitle': 'Kletterkurs Halle',
             'eventPlace': 'Kletterzentrum', 'eventBegin': f'{NEXT}-02-01', 'eventEnd': f'{NEXT}-02-02',
-            'level': 2, 'days': [{'date': f'{NEXT}-02-01', 'hours': '4'}]}
+            'level': 2, 'days': [{'date': f'{NEXT}-02-01', 'hours': '4'}], 'emission': dict(EMISSION, nights=8)}
     data.update(changes)
     return data
 

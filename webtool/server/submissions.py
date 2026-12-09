@@ -35,7 +35,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
-from server import claim_office, claims, climbing, features, printouts, receipts
+from server import claim_office, claims, climbing, emissions, features, printouts, receipts
 from server.models import ClaimEvent, ClaimReceipt, ClaimSubmission, Guide
 
 logger = logging.getLogger(__name__)
@@ -102,9 +102,10 @@ def request_code(request, activity, kind):
     serializer.is_valid(raise_exception=True)
     event = event_of(activity, kind)
     data = dict(serializer.validated_data)
+    emission = emissions.for_activity(emissions.validated(request.data, kind), activity, kind, data)
     return send_code(request, guide, kind, data, activity=activity,
                      reference=str(event.reference), title=event.title,
-                     info=claims.defaults(activity, kind, request.user))
+                     info=claims.defaults(activity, kind, request.user), emission=emission)
 
 
 def check_receipts(user, kind, data, info):
@@ -124,7 +125,7 @@ def check_receipts(user, kind, data, info):
 
 
 def send_code(request, guide, kind, data, activity=None, reference='', title='', blank=False, series=None,
-              info=None):
+              info=None, emission=None):
     """Legt die wartende Einreichung an und mailt den Code an die hinterlegte Adresse."""
     data = dict(data, trainerId=guide.pk)
     if not data['name'].strip():
@@ -154,6 +155,7 @@ def send_code(request, guide, kind, data, activity=None, reference='', title='',
         trainer_name=data['name'].strip()[:100],
         event_date=start_of(activity, kind, data),
         data=json.loads(json.dumps(data, cls=DjangoJSONEncoder)),
+        emission=json.loads(json.dumps(emission, cls=DjangoJSONEncoder)) if emission is not None else None,
         total=claims.compute(dict(data, kind=kind)).total,
         code_hash=make_password(code),
         code_email=email,
@@ -266,12 +268,14 @@ def blank_defaults(user, mode='blank'):
         days=[], nights=[], carKm=0, shuttle=False, participants=None,
         invoiceDate=datetime.date.today().isoformat(),
         rates=claims.rates_json(claims.rates_on()),
+        # Blanko: die Bilanz ganz von Hand (die Kletterschule braucht keine).
+        **({} if mode == climbing.KIND else dict(emission=emissions.empty(), emissionFrom=None)),
         # Was eine Korrektur ersetzen kann: die jeweils neueste Fassung, mit ihren
         # Angaben und Belegen -- der Dialog übernimmt sie beim Auswählen.
         replaceable=[
             dict(id=s.pk, title=s.title, reference=s.reference, version=s.version,
                  confirmed=s.confirmed, total=str(s.total), stage=s.stage, paid=s.paid is not None,
-                 data=s.data, receipts=claims.own_receipts(s, user))
+                 data=s.data, receipts=claims.own_receipts(s, user), emission=emissions.inputs(s.emission) or None)
             for s in earlier.defer('pdf')
         ],
     )
@@ -352,6 +356,10 @@ def request_blank_code(request, mode='blank'):
             raise ValidationError({'eventBegin': 'Bitte angeben, wann die Veranstaltung begann.'})
         title = data['eventTitle'].strip()
 
+    emission = emissions.validated(request.data, data['eventKind'])
+    if emission is not None:
+        emission = emissions.for_blank(emission, data)
+
     series = None
     if data.get('replaces'):
         previous = own_blank(ClaimSubmission.objects.filter(
@@ -363,7 +371,7 @@ def request_blank_code(request, mode='blank'):
 
     return send_code(request, guide, data['eventKind'], data,
                      reference=data['eventReference'].strip(), title=title,
-                     blank=True, series=series)
+                     blank=True, series=series, emission=emission)
 
 
 # --- 2. Bestätigen --------------------------------------------------------------
@@ -795,6 +803,16 @@ class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def bulk_paid(self, request):
         claim_office.require_office(request.user)
         return Response(claim_office.bulk_paid(request))
+
+    @action(detail=False, methods=['get'])
+    def emissions(self, request):
+        """Die Emissionsbilanz einer Saison als Excel-Datei (``?season=2026``); ohne Saison die Auswahl."""
+        claim_office.require_office(request.user)
+        response = emissions.export(request)
+        if response is None:
+            response = Response({'seasons': emissions.seasons()})
+            response['Cache-Control'] = 'no-store'
+        return response
 
     @action(detail=False, methods=['post'])
     def export(self, request):

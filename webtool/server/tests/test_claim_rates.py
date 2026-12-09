@@ -14,7 +14,7 @@ from django.test import Client
 
 from server import claims
 from server.models import ClaimRates, ClaimSubmission, Session
-from server.tests.helpers import NEXT, day, state
+from server.tests.helpers import EMISSION, NEXT, day, state
 from server.tests.test_claims import claim_enabled, client_for, make_guide, tour  # noqa: F401 (Fixtures)
 from server.tests.test_events import make_collective, post_session
 from server.tests.test_submissions import CLAIMS, IBAN, fake_pdf  # noqa: F401
@@ -136,7 +136,7 @@ def test_a_group_date_claim_is_submitted_and_listed(group_date, fake_pdf):
     mail.outbox.clear()
     response = client.post(f'{claim_url(group_date)}submit/', {
         'trainerId': group_date.guide.pk, 'name': 'Leiter Muster', 'iban': IBAN,
-        'days': eight_hours(day(NEXT, '07-01')),
+        'days': eight_hours(day(NEXT, '07-01')), 'emission': EMISSION,
     }, format='json')
     assert response.status_code == 201, response.content
     code = re.search(r'^\s+(\d{6})$', mail.outbox[-1].body, re.M).group(1)

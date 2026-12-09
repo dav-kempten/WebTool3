@@ -406,3 +406,99 @@
     }
   }
 }
+
+// Emissionsbilanz: Häkchen in der Zeile der Felder, Hinweise untereinander.
+.avk-claim-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  align-self: end;
+  padding-bottom: 0.4rem;
+}
+
+.avk-claim-emission small.avk-claim-warn-text {
+  display: block;
+}
+
+// Anreise und Verpflegung als Tabelle: was zusammengehört, steht in einer Zeile.
+.avk-claim-table {
+  display: grid;
+  gap: 0.3rem 0.75rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+
+  p-inputnumber,
+  ::ng-deep .p-inputnumber,
+  ::ng-deep .p-inputnumber-input {
+    width: 100%;
+  }
+}
+
+.avk-claim-travel {
+  grid-template-columns: minmax(9rem, 1.4fr) minmax(6rem, 1fr) minmax(7rem, 1fr);
+  max-width: 34rem;
+}
+
+.avk-claim-meals {
+  grid-template-columns: repeat(4, minmax(4.5rem, 1fr));
+  max-width: 34rem;
+}
+
+.avk-claim-th {
+  font-size: 0.75rem;
+  color: var(--p-text-muted-color);
+}
+
+.avk-claim-row-label {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+
+  small {
+    font-size: 0.75rem;
+  }
+}
+
+.avk-claim-row-bad {
+  color: var(--p-orange-600, #ea580c);
+}
+
+.avk-claim-none {
+  padding-left: 0.5rem;
+}
+
+.avk-claim-meal-sum {
+  padding-left: 0.5rem;
+}
+
+// Erst die Emissionsbilanz, dann die Abrechnung.
+.avk-claim-emission-open {
+  border-left: 3px solid var(--p-primary-color);
+  padding-left: 0.75rem;
+}
+
+.avk-claim-emission-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+
+  .pi-check-circle {
+    color: var(--p-primary-color);
+  }
+}
+
+.avk-claim-emission-accept {
+  margin-top: 0.5rem;
+}
+
+.avk-claim-locked {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 6px;
+  background: var(--p-surface-100, #f3f4f6);
+  color: var(--p-text-muted-color);
+}
