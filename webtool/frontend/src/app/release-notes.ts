@@ -15,6 +15,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.2.0',
+    changes: [
+      'Neu: Fragebögen für Interessierte, zuerst für die neue Klettergruppe für Erwachsene. Die Seite braucht keine Anmeldung und ist nur über ihren Link erreichbar. Jede Antwort geht per E-Mail an die Gruppenleitung; wer abgeschickt hat, sieht den ersten Termin.',
+      'Für die Geschäftsstelle: Im Admin stehen unter „Fragebögen für Interessierte“ der Link, Empfänger und Termin; unter „Antworten auf Fragebögen“ alle eingegangenen Antworten.',
+      'Für die Geschäftsstelle: Der Admin hat ein neues Aussehen (Jazzmin 4). Nach „Alle … auswählen“ in einer Liste lässt sich die Auswahl wieder aufheben.',
+      'Im Hintergrund: Django 6.1 und weitere aktualisierte Pakete.',
+    ],
+  },
+  {
     version: '3.1.1',
     changes: [
       'Vor jeder Abrechnung steht jetzt die Emissionsbilanz der Veranstaltung: wie viele Personen dabei waren, wie ihr angereist seid (je Verkehrsmittel Anzahl und Kilometer), wie oft übernachtet und wie viele Mahlzeiten vegan, vegetarisch oder mit Fleisch gekauft wurden. Leere Felder zählen als 0. Erst wenn du die Bilanz übernommen hast, öffnet sich die Abrechnung; nötig sind der Ort, mindestens eine Person und mehr als 0 km Anreise.',
