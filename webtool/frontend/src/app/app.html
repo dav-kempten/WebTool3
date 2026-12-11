@@ -8,6 +8,7 @@
   <router-outlet />
 </main>
 
+@if (!onPublicPage()) {
 <footer class="avk-footer">
   <span>
     Version {{ build.version }} · Build vom
@@ -30,6 +31,7 @@
     />
   }
 </footer>
+}
 
 <p-dialog
   [header]="'Neu in Version ' + build.version"

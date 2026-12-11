@@ -1,0 +1,165 @@
+/* Eine Seite für sich, ohne Menü: mittig, lesbar breit, auf dem Handy volle Breite. */
+.avk-interest {
+  display: flex;
+  justify-content: center;
+  padding: 2rem 1rem 3rem;
+}
+
+:host ::ng-deep .avk-interest-card {
+  width: 100%;
+  max-width: 46rem;
+  box-shadow: 0 4px 24px rgb(0 0 0 / 10%);
+}
+
+.avk-interest-head {
+  text-align: center;
+  margin-bottom: 1.25rem;
+
+  h1 {
+    margin: 0.75rem 0 0;
+    font-size: 1.7rem;
+  }
+}
+
+.avk-interest-logo {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+h2 {
+  font-size: 1.15rem;
+  margin: 1.25rem 0 0.5rem;
+}
+
+.avk-interest-wanted {
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
+
+  li {
+    margin: 0.2rem 0;
+  }
+}
+
+.avk-interest-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+
+  fieldset {
+    border: 1px solid var(--p-content-border-color, #e2e8f0);
+    border-radius: 8px;
+    padding: 1rem 1.25rem 1.25rem;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  legend {
+    font-weight: 600;
+    padding: 0 0.4rem;
+  }
+}
+
+.avk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  flex: 1 1 0;
+  min-width: 0;
+
+  input,
+  textarea,
+  p-select {
+    width: 100%;
+  }
+}
+
+.avk-interest-row {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+
+  > .avk-field {
+    min-width: 14rem;
+  }
+}
+
+.avk-interest-narrow {
+  max-width: 20rem;
+}
+
+.avk-interest-label {
+  font-weight: 500;
+}
+
+.avk-interest-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.avk-interest-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+
+  label {
+    cursor: pointer;
+    line-height: 1.35;
+  }
+}
+
+.avk-interest-consent label {
+  font-size: 0.92rem;
+}
+
+.avk-interest-muted {
+  opacity: 0.65;
+  font-weight: normal;
+}
+
+.avk-interest-error {
+  color: var(--p-red-600, #dc2626);
+}
+
+/* Honeypot: aus dem Bild, aber nicht display:none, das erkennen manche Bots. */
+.avk-interest-hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.avk-interest-done {
+  text-align: center;
+
+  h2 {
+    font-size: 1.4rem;
+  }
+}
+
+.avk-interest-meeting {
+  margin: 1.25rem auto;
+  padding: 1rem 1.25rem;
+  max-width: 28rem;
+  border-radius: 8px;
+  background: var(--p-primary-50, #eef6ff);
+
+  p {
+    margin: 0.25rem 0;
+  }
+}
+
+.avk-interest-meeting-first {
+  font-weight: 600;
+  font-size: 1.1rem;
+
+  .pi {
+    margin-right: 0.35rem;
+  }
+}

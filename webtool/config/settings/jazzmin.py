@@ -147,5 +147,4 @@ JAZZMIN_SETTINGS = {
 JAZZMIN_UI_TWEAKS = {
     # Options: "default", "flatly", "darkly", "lumen", "minty"
     "theme": "lumen",
-    "navigation_expanded": True,
 }

@@ -1,0 +1,246 @@
+<section class="avk-interest">
+  <p-card styleClass="avk-interest-card">
+    <header class="avk-interest-head">
+      <img src="dav-kempten.jpg" alt="DAV Sektion Allgäu-Kempten" width="166" height="96" class="avk-interest-logo" />
+      <h1>{{ texts.title }}</h1>
+    </header>
+
+    @switch (state()) {
+      @case ('loading') {
+        <p class="avk-interest-muted">Einen Moment …</p>
+      }
+      @case ('missing') {
+        <p-message severity="warn" text="Diesen Fragebogen gibt es nicht (mehr). Prüf bitte den Link." />
+      }
+      @case ('closed') {
+        <p-message severity="info" text="Der Fragebogen ist geschlossen. Danke für dein Interesse!" />
+      }
+      @case ('done') {
+        <div class="avk-interest-done" role="status">
+          <h2>Danke{{ firstName() ? ', ' + firstName() : '' }}!</h2>
+          <p>Deine Antworten sind bei uns angekommen. Du bekommst eine Rückmeldung von uns.</p>
+          @if (meeting() || done()?.schedule) {
+            <div class="avk-interest-meeting">
+              @if (meeting()) {
+                <p class="avk-interest-meeting-first">
+                  <span class="pi pi-calendar" aria-hidden="true"></span>
+                  Erster Termin: {{ meeting() }}
+                </p>
+              }
+              @if (done()?.schedule) {
+                <p>{{ done()?.schedule }}</p>
+              }
+            </div>
+          }
+          <p class="avk-interest-muted">Viele Grüße – {{ texts.leaders }}</p>
+        </div>
+      }
+      @default {
+        <p>{{ texts.intro }}</p>
+
+        <h2>Wen wir suchen</h2>
+        <ul class="avk-interest-wanted">
+          @for (item of texts.wanted; track item) {
+            <li>{{ item }}</li>
+          }
+        </ul>
+        <p>Die Gruppe leiten {{ texts.leaders }}. Erzähl uns kurz von dir – du bekommst eine Rückmeldung von uns.</p>
+
+        <form [formGroup]="form" (ngSubmit)="send()" novalidate class="avk-interest-form">
+          <fieldset>
+            <legend>Über dich</legend>
+            <div class="avk-interest-row">
+              <div class="avk-field">
+                <label for="firstName">Vorname</label>
+                <input id="firstName" pInputText formControlName="firstName" autocomplete="given-name" (input)="edited('firstName')" />
+                @if (problem('firstName'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+              </div>
+              <div class="avk-field">
+                <label for="lastName">Nachname</label>
+                <input id="lastName" pInputText formControlName="lastName" autocomplete="family-name" (input)="edited('lastName')" />
+                @if (problem('lastName'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+              </div>
+            </div>
+            <div class="avk-interest-row">
+              <div class="avk-field">
+                <label for="email">E-Mail</label>
+                <input id="email" type="email" pInputText formControlName="email" autocomplete="email" (input)="edited('email')" />
+                @if (problem('email'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+              </div>
+              <div class="avk-field">
+                <label for="phone">Telefon <span class="avk-interest-muted">(freiwillig)</span></label>
+                <input id="phone" type="tel" pInputText formControlName="phone" autocomplete="tel" />
+              </div>
+            </div>
+            <div class="avk-field">
+              <span class="avk-interest-label" id="memberLabel">Bist du Mitglied im DAV?</span>
+              <div class="avk-interest-choices" role="radiogroup" aria-labelledby="memberLabel">
+                @for (o of options('member'); track o.value) {
+                  <div class="avk-interest-choice">
+                    <p-radiobutton formControlName="member" name="member" [value]="o.value" [inputId]="'member-' + o.value" />
+                    <label [for]="'member-' + o.value">{{ o.label }}</label>
+                  </div>
+                }
+              </div>
+              @if (problem('member'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>1. Seit wann kletterst du und wie regelmäßig?</legend>
+            <div class="avk-interest-row">
+              <div class="avk-field">
+                <span class="avk-interest-label" id="sinceLabel">Ich klettere seit</span>
+                <div class="avk-interest-choices" role="radiogroup" aria-labelledby="sinceLabel">
+                  @for (o of options('since'); track o.value) {
+                    <div class="avk-interest-choice">
+                      <p-radiobutton formControlName="since" name="since" [value]="o.value" [inputId]="'since-' + o.value" />
+                      <label [for]="'since-' + o.value">{{ o.label }}</label>
+                    </div>
+                  }
+                </div>
+                @if (problem('since'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+              </div>
+              <div class="avk-field">
+                <span class="avk-interest-label" id="frequencyLabel">Ich klettere</span>
+                <div class="avk-interest-choices" role="radiogroup" aria-labelledby="frequencyLabel">
+                  @for (o of options('frequency'); track o.value) {
+                    <div class="avk-interest-choice">
+                      <p-radiobutton formControlName="frequency" name="frequency" [value]="o.value" [inputId]="'frequency-' + o.value" />
+                      <label [for]="'frequency-' + o.value">{{ o.label }}</label>
+                    </div>
+                  }
+                </div>
+                @if (problem('frequency'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>2. In welchem Grad fühlst du dich wohl?</legend>
+            <div class="avk-field avk-interest-narrow">
+              <label for="grade">Im Vorstieg, UIAA</label>
+              <p-select
+                inputId="grade"
+                formControlName="grade"
+                [options]="options('grade')"
+                optionLabel="label"
+                optionValue="value"
+                placeholder="Grad wählen"
+                appendTo="body"
+              />
+              @if (problem('grade'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+            </div>
+            <div class="avk-field">
+              <span class="avk-interest-label" id="rockLabel">Und am Fels?</span>
+              <div class="avk-interest-choices" role="radiogroup" aria-labelledby="rockLabel">
+                @for (o of options('rock'); track o.value) {
+                  <div class="avk-interest-choice">
+                    <p-radiobutton formControlName="rock" name="rock" [value]="o.value" [inputId]="'rock-' + o.value" />
+                    <label [for]="'rock-' + o.value">{{ o.label }}</label>
+                  </div>
+                }
+              </div>
+              @if (problem('rock'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>3. Mit welchem Sicherungsgerät sicherst du und wie schätzt du deine Sicherungskompetenz ein?</legend>
+            <div class="avk-field">
+              <span class="avk-interest-label" id="deviceLabel">Ich sichere mit <span class="avk-interest-muted">(mehrere möglich)</span></span>
+              <div class="avk-interest-choices" role="group" aria-labelledby="deviceLabel">
+                @for (o of options('device'); track o.value) {
+                  <div class="avk-interest-choice">
+                    <p-checkbox
+                      [binary]="true"
+                      [inputId]="'device-' + o.value"
+                      [ngModel]="isChecked('device', o.value)"
+                      [ngModelOptions]="{ standalone: true }"
+                      (onChange)="setChecked('device', o.value, $event.checked)"
+                    />
+                    <label [for]="'device-' + o.value">{{ o.label }}</label>
+                  </div>
+                }
+              </div>
+              @if (problem('device'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+            </div>
+            @if (otherDevice()) {
+              <div class="avk-field avk-interest-narrow">
+                <label for="deviceOther">Welches?</label>
+                <input id="deviceOther" pInputText formControlName="deviceOther" (input)="edited('deviceOther')" />
+                @if (problem('deviceOther'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+              </div>
+            }
+            <div class="avk-field">
+              <span class="avk-interest-label" id="belayLabel">Meine Sicherungskompetenz</span>
+              <div class="avk-interest-choices" role="radiogroup" aria-labelledby="belayLabel">
+                @for (o of options('belay'); track o.value) {
+                  <div class="avk-interest-choice">
+                    <p-radiobutton formControlName="belay" name="belay" [value]="o.value" [inputId]="'belay-' + o.value" />
+                    <label [for]="'belay-' + o.value">{{ o.label }}</label>
+                  </div>
+                }
+              </div>
+              @if (problem('belay'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>4. Was ist deine Motivation und was sind deine Erwartungen an die Gruppe?</legend>
+            <div class="avk-field">
+              <span class="avk-interest-label" id="motivationLabel">Mich reizt <span class="avk-interest-muted">(mehrere möglich)</span></span>
+              <div class="avk-interest-choices" role="group" aria-labelledby="motivationLabel">
+                @for (o of options('motivation'); track o.value) {
+                  <div class="avk-interest-choice">
+                    <p-checkbox
+                      [binary]="true"
+                      [inputId]="'motivation-' + o.value"
+                      [ngModel]="isChecked('motivation', o.value)"
+                      [ngModelOptions]="{ standalone: true }"
+                      (onChange)="setChecked('motivation', o.value, $event.checked)"
+                    />
+                    <label [for]="'motivation-' + o.value">{{ o.label }}</label>
+                  </div>
+                }
+              </div>
+              @if (problem('motivation'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+            </div>
+            <div class="avk-field">
+              <label for="expectations">Was erwartest du von der Gruppe, was bringst du mit?</label>
+              <textarea id="expectations" pTextarea rows="4" formControlName="expectations" (input)="edited('expectations')"></textarea>
+              @if (problem('expectations'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Zum Schluss</legend>
+            <div class="avk-field avk-interest-narrow">
+              <label for="human">{{ info()?.human }}</label>
+              <input id="human" pInputText formControlName="human" autocomplete="off" (input)="edited('human')" />
+              @if (problem('human'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+            </div>
+            <!-- Honeypot: für Menschen unsichtbar, Bots füllen es aus. -->
+            <div class="avk-interest-hp" aria-hidden="true">
+              <label for="website">Website</label>
+              <input id="website" type="text" formControlName="website" tabindex="-1" autocomplete="off" />
+            </div>
+            <div class="avk-interest-choice avk-interest-consent">
+              <p-checkbox formControlName="consent" [binary]="true" inputId="consent" (onChange)="edited('consent')" />
+              <label for="consent">
+                Ich bin einverstanden, dass die Gruppenleitung meine Angaben für die Auswahl der Gruppe und die
+                Kontaktaufnahme verwendet. Sie gehen per E-Mail an die Gruppenleitung und werden nicht weitergegeben.
+              </label>
+            </div>
+            @if (problem('consent'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+          </fieldset>
+
+          @if (error()) {
+            <p-message severity="error" [text]="error()" styleClass="avk-interest-message" />
+          }
+          <p-button type="submit" label="Abschicken" icon="pi pi-send" [loading]="state() === 'sending'" />
+        </form>
+      }
+    }
+  </p-card>
+</section>

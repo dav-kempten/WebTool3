@@ -60,15 +60,22 @@ export class App implements OnInit {
   );
   /** The login page stands alone, without the menu. */
   readonly onLoginPage = computed(() => this.url().startsWith('/login'));
+  /**
+   * Public questionnaires (/mitmachen/…): for people without an account, so
+   * neither menu nor footer, and no detour to the login page.
+   */
+  readonly onPublicPage = computed(() => this.url().startsWith('/mitmachen/'));
   /** Not before the first navigation, so the menu does not flash up on the way to /login. */
-  readonly showHeader = computed(() => this.url() !== '' && !this.onLoginPage());
+  readonly showHeader = computed(
+    () => this.url() !== '' && !this.onLoginPage() && !this.onPublicPage(),
+  );
 
   constructor() {
     // Logged out (button, or a session the server no longer knows): back to
     // the login page. Only after the first session check, see AuthService.ready.
     effect(() => {
       // The first navigation is the guard's job: it keeps the returnUrl.
-      if (this.url() && this.auth.checked() && this.auth.isLoggedOut() && !this.onLoginPage()) {
+      if (this.url() && this.auth.checked() && this.auth.isLoggedOut() && !this.onLoginPage() && !this.onPublicPage()) {
         void this.router.navigate(['/login']);
       }
     });

@@ -148,3 +148,45 @@ class ClimbingPricesAdmin(admin.ModelAdmin):
 
 
 admin.site.register(ClimbingPrices, ClimbingPricesAdmin)
+
+
+# Fragebögen für Interessierte (server/interest.py): öffentlich, nur über ihren Link erreichbar.
+from django.utils.html import format_html  # noqa: E402
+from server.models.interest import InterestForm, InterestReply  # noqa: E402
+from server.interest import mail_body  # noqa: E402
+
+
+class InterestFormAdmin(admin.ModelAdmin):
+    list_display = ('name', 'kind', 'active', 'first_meeting', 'replies_count', 'link_html')
+    fields = ('name', 'kind', 'active', 'recipient', 'first_meeting', 'schedule', 'key', 'link_html')
+    readonly_fields = ('link_html',)
+
+    @admin.display(description='Antworten')
+    def replies_count(self, obj):
+        return obj.replies.count()
+
+    @admin.display(description='Link')
+    def link_html(self, obj):
+        if not obj or not obj.pk:
+            return 'Erscheint nach dem Sichern.'
+        return format_html('<a href="{0}" target="_blank" rel="noopener">{0}</a>', obj.link)
+
+
+class InterestReplyAdmin(admin.ModelAdmin):
+    list_display = ('created', 'first_name', 'last_name', 'email', 'phone', 'form', 'mailed')
+    list_filter = ('form', 'mailed')
+    search_fields = ('first_name', 'last_name', 'email')
+    readonly_fields = ('form', 'created', 'first_name', 'last_name', 'email', 'phone', 'mailed', 'summary')
+    fields = readonly_fields
+    list_select_related = ('form',)
+
+    @admin.display(description='Antworten')
+    def summary(self, obj):
+        return format_html('<pre style="white-space: pre-wrap">{}</pre>', mail_body(obj.form, obj))
+
+    def has_add_permission(self, request):
+        return False
+
+
+admin.site.register(InterestForm, InterestFormAdmin)
+admin.site.register(InterestReply, InterestReplyAdmin)

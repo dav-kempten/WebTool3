@@ -14,6 +14,7 @@ from . import RequirementViewSet
 from . import SupportViewSet
 from . import FeatureViewSet
 from server.submissions import SubmissionViewSet
+from server.interest import InterestViewSet
 
 router = DefaultRouter()
 router.register(r'names', NamesViewSet, basename='names')
@@ -30,3 +31,4 @@ router.register(r'requirements', RequirementViewSet, basename='requirements')
 router.register(r'support', SupportViewSet, basename='support')
 router.register(r'features', FeatureViewSet, basename='features')
 router.register(r'claims', SubmissionViewSet, basename='claims')
+router.register(r'interest', InterestViewSet, basename='interest')

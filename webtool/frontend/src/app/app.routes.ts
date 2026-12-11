@@ -7,6 +7,12 @@ export const routes: Routes = [
     canActivate: [loginGuard],
     loadComponent: () => import('./features/login/login').then((m) => m.Login),
   },
+  // Fragebögen für Interessierte: ohne Login, nur über ihren Link (server/interest.py).
+  {
+    path: 'mitmachen/:key',
+    loadComponent: () =>
+      import('./features/interest/interest-form/interest-form').then((m) => m.InterestFormPage),
+  },
   // Alles andere nur angemeldet, siehe authGuard.
   {
     path: '',

@@ -1,0 +1,218 @@
+# -*- coding: utf-8 -*-
+"""Fragebogen für Interessierte: öffentlich, nur über den Link, mit Bot-Schutz (server/interest.py)."""
+import datetime
+import time
+
+import pytest
+from django.core import mail
+from django.core.cache import cache
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from server import interest
+from server.models import InterestForm, InterestReply
+
+
+@pytest.fixture(autouse=True)
+def clean_cache():
+    cache.clear()
+    yield
+    cache.clear()
+
+
+@pytest.fixture
+def form(db):
+    return InterestForm.objects.create(
+        kind='climbing-group', name='Klettergruppe für Erwachsene', recipient='leitung@example.org',
+        first_meeting=timezone.make_aware(datetime.datetime(2027, 2, 4, 19)), schedule='Immer donnerstags, 19–21 Uhr',
+    )
+
+
+@pytest.fixture
+def client():
+    # Ohne Anmeldung, wie Interessierte von außen.
+    return APIClient(HTTP_HOST='localhost')
+
+
+def url(form, reply=False):
+    return '/api/frontend/interest/{}/{}'.format(form.key, 'reply/' if reply else '')
+
+
+def answer(form, **changes):
+    body = {
+        'ticket': interest.ticket(form.key, issued=time.time() - 60),
+        'website': '',
+        'firstName': 'Anna', 'lastName': 'Alpin', 'email': 'anna@example.org', 'phone': '0831 123',
+        'member': 'kempten', 'since': '3-5', 'frequency': '2', 'grade': '7', 'rock': 'keen',
+        'device': ['tube', 'cam'], 'deviceOther': '', 'belay': 'solid',
+        'motivation': ['rock', 'group'], 'expectations': 'Nette Leute und regelmäßig raus an den Fels.',
+        'consent': True, 'human': 'Achterknoten',
+    }
+    body.update(changes)
+    return body
+
+
+def test_the_form_loads_without_login(client, form):
+    response = client.get(url(form))
+    assert response.status_code == 200
+    body = response.json()
+    assert body['name'] == 'Klettergruppe für Erwachsene' and body['active'] is True
+    assert {'value': '7-', 'label': '7-'} in body['options']['grade']
+    assert body['human'].startswith('Mit welchem Knoten')
+    assert body['ticket']
+    # Den Termin gibt es erst nach dem Abschicken.
+    assert 'firstMeeting' not in body and 'schedule' not in body
+    assert response['Cache-Control'] == 'no-store'
+
+
+@pytest.mark.parametrize('key', ['abcdefghijklmnop', 'x' * 22])
+def test_an_unknown_key_finds_nothing(client, form, key):
+    assert client.get('/api/frontend/interest/{}/'.format(key)).status_code == 404
+
+
+def test_a_closed_form_says_so_and_takes_nothing(client, form):
+    form.active = False
+    form.save()
+    body = client.get(url(form)).json()
+    assert body == {'name': form.name, 'kind': 'climbing-group', 'active': False}
+    assert client.post(url(form, True), answer(form), format='json').status_code == 400
+    assert not InterestReply.objects.exists()
+
+
+def test_a_reply_is_stored_mailed_and_shows_the_first_meeting(client, form):
+    response = client.post(url(form, True), answer(form), format='json')
+    assert response.status_code == 201, response.json()
+    assert response.json()['schedule'] == 'Immer donnerstags, 19–21 Uhr'
+    assert response.json()['firstMeeting'].startswith('2027-02-04T19:00:00')
+
+    reply = InterestReply.objects.get()
+    assert (reply.first_name, reply.email, reply.mailed) == ('Anna', 'anna@example.org', True)
+    assert reply.answers['grade'] == '7' and reply.answers['device'] == ['tube', 'cam']
+    assert 'human' not in reply.answers and 'consent' not in reply.answers
+
+    message = mail.outbox[0]
+    assert message.to == ['leitung@example.org'] and message.reply_to == ['anna@example.org']
+    assert message.from_email == 'django@dav-kempten.de'
+    assert message.subject == 'Klettergruppe für Erwachsene: Anna Alpin'
+    assert 'E-Mail: anna@example.org' in message.body and 'Telefon: 0831 123' in message.body
+    assert 'Wohlfühlgrad im Vorstieg: 7' in message.body
+    assert 'Sicherungsgerät: Tube (ATC, Reverso …), Mit Klemmhebel (GriGri, Neox, Eddy …)' in message.body
+    assert 'Fels: Noch nicht, hätte aber Lust' in message.body
+
+
+def test_a_logged_in_visitor_needs_no_csrf_token(form):
+    from django.contrib.auth import get_user_model
+    user = get_user_model().objects.create_user('trainer', 'trainer@example.org', 'x')
+    client = APIClient(HTTP_HOST='localhost', enforce_csrf_checks=True)
+    client.login(username='trainer', password='x')
+    assert client.post(url(form, True), answer(form), format='json').status_code == 201
+
+
+def test_a_failing_mail_keeps_the_reply(client, form, monkeypatch):
+    def broken(*args, **kwargs):
+        raise OSError('kein Mailserver')
+    monkeypatch.setattr('django.core.mail.EmailMessage.send', broken)
+    assert client.post(url(form, True), answer(form), format='json').status_code == 201
+    assert InterestReply.objects.get().mailed is False
+
+
+@pytest.mark.parametrize('changes, field', [
+    ({'human': 'Mastwurf'}, 'human'),
+    ({'consent': False}, 'consent'),
+    ({'grade': '12'}, 'grade'),
+    ({'device': []}, 'device'),
+    ({'device': ['other'], 'deviceOther': ' '}, 'deviceOther'),
+    ({'expectations': 'kurz'}, 'expectations'),
+    ({'email': 'keine-adresse'}, 'email'),
+])
+def test_incomplete_answers_name_the_field(client, form, changes, field):
+    response = client.post(url(form, True), answer(form, **changes), format='json')
+    assert response.status_code == 400 and field in response.json()
+    assert not InterestReply.objects.exists()
+
+
+@pytest.mark.parametrize('human', [
+    'Achter', 'gesteckter Achterknoten', 'ACHTERKNOTEN', 'Gestecker Achter', '8er', '8er-Knoten', '8',
+    'doppelter Achter', 'Achtr', 'Bulin', 'Bulinknoten', 'gesteckter Bulin', 'Bullin', 'Palstek', 'Bowline',
+])
+def test_the_knot_question_takes_the_usual_answers(human):
+    assert interest.knows(human, interest.HUMAN['climbing-group'][1])
+
+
+@pytest.mark.parametrize('human', ['', 'Mastwurf', 'Halbmastwurf', 'Prusik', 'keine Ahnung', 'Bulldog', 'Achse', '88'])
+def test_the_knot_question_turns_down_the_rest(human):
+    assert not interest.knows(human, interest.HUMAN['climbing-group'][1])
+
+
+def test_the_knot_question_is_asked_on_sending(client, form):
+    assert client.post(url(form, True), answer(form, human='Gestecker Achter'), format='json').status_code == 201
+    response = client.post(url(form, True), answer(form, human='Mastwurf'), format='json')
+    assert response.status_code == 400 and 'Gurt' in response.json()['human'][0]
+
+
+def test_a_typo_does_not_use_up_the_ticket(client, form):
+    body = answer(form, human='Mastwurf')
+    assert client.post(url(form, True), body, format='json').status_code == 400
+    body['human'] = 'Achter'
+    assert client.post(url(form, True), body, format='json').status_code == 201
+
+
+def test_a_ticket_goes_through_only_once(client, form):
+    body = answer(form)
+    assert client.post(url(form, True), body, format='json').status_code == 201
+    response = client.post(url(form, True), body, format='json')
+    assert response.status_code == 400 and 'schon abgeschickt' in response.json()['detail']
+    assert InterestReply.objects.count() == 1
+
+
+@pytest.mark.parametrize('ticket', [
+    '',
+    'gefälscht',
+    'FORM',  # Ticket eines anderen Fragebogens
+    'FAST',  # zu schnell ausgefüllt
+])
+def test_without_a_valid_ticket_nothing_is_taken(client, form, ticket):
+    other = InterestForm.objects.create(kind='climbing-group', name='Andere')
+    ticket = {
+        'FORM': interest.ticket(other.key, issued=time.time() - 60),
+        'FAST': interest.ticket(form.key),
+    }.get(ticket, ticket)
+    response = client.post(url(form, True), answer(form, ticket=ticket), format='json')
+    assert response.status_code == 400
+    assert not InterestReply.objects.exists() and not mail.outbox
+
+
+def test_an_expired_ticket_asks_for_a_reload(client, form, monkeypatch):
+    body = answer(form)
+    later = time.time() + interest.MAX_AGE + 5
+    monkeypatch.setattr('time.time', lambda: later)
+    response = client.post(url(form, True), body, format='json')
+    assert response.status_code == 400 and 'zu lange offen' in response.json()['detail']
+
+
+def test_the_honeypot_pretends_success(client, form):
+    response = client.post(url(form, True), answer(form, website='http://spam.example'), format='json')
+    assert response.status_code == 201
+    assert not InterestReply.objects.exists() and not mail.outbox
+
+
+def test_one_sender_gets_ten_replies_an_hour(client, form):
+    for _ in range(interest.PER_SENDER):
+        assert client.post(url(form, True), answer(form), format='json').status_code == 201
+    assert client.post(url(form, True), answer(form), format='json').status_code == 429
+    # Jemand anderes kommt noch durch.
+    other = APIClient(HTTP_HOST='localhost', HTTP_X_FORWARDED_FOR='203.0.113.9')
+    assert other.post(url(form, True), answer(form), format='json').status_code == 201
+
+
+def test_the_form_takes_at_most_twenty_replies_an_hour(client, form):
+    for number in range(interest.PER_FORM):
+        sender = APIClient(HTTP_HOST='localhost', HTTP_X_FORWARDED_FOR='203.0.113.{}'.format(number))
+        assert sender.post(url(form, True), answer(form), format='json').status_code == 201
+    late = APIClient(HTTP_HOST='localhost', HTTP_X_FORWARDED_FOR='198.51.100.1')
+    assert late.post(url(form, True), answer(form), format='json').status_code == 429
+
+
+def test_the_link_is_shown_in_the_admin(form):
+    assert form.link == 'https://webtool.dav-kempten.de/mitmachen/' + form.key
+    assert len(form.key) >= 20

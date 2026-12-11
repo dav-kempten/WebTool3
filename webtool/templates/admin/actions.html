@@ -1,27 +1,26 @@
 {% load i18n jazzmin %}
 {% get_jazzmin_ui_tweaks as jazzmin_ui %}
 {% comment %}
-  Override of Jazzmin's admin/actions.html.
+  Override of Jazzmin's admin/actions.html (jazzmin 4).
 
-  Django's admin/js/actions.js shows and hides the "select all" notes only by
-  toggling the CSS class "hidden", which Django's own admin CSS defines but
-  Jazzmin's (Bootstrap 4) does not. Without the rule below "Alle … ausgewählt"
-  was always visible, and clicking "Alle … auswählen" looked like a no-op while
-  it silently set select_across=1 — every following action then hit all rows.
-  Jazzmin also hides "Auswahl aufheben" with an inline style the script never
-  removes; it uses the "hidden" class here, as in Django's template.
+  Django's admin/js/actions.js shows "Auswahl widerrufen" only after "Alle …
+  auswählen" was clicked, by removing the class "hidden". Jazzmin renders the
+  link without that class and hides it for good with
+  "div.actions span.clear { display: none }" (jazzmin/css/main.css), so the
+  selection across all pages could not be undone. Here it carries "hidden", as
+  in Django's own template, and the rule below shows it once the script removes
+  "hidden"; otherwise this is Jazzmin's template.
 {% endcomment %}
 <style>
-  div.actions .hidden { display: none !important; }
+  div.actions span.clear:not(.hidden) { display: inline; }
 </style>
-
-<div class="actions">
+<div class="actions d-flex flex-wrap align-items-center gap-2">
     {% block actions %}
         {% block actions-form %}
-            {% for field in action_form %}<label>{{ field }}</label>{% endfor %}
+            {% for field in action_form %}{% if not field.is_hidden %}<label for="{{ field.id_for_label }}" class="visually-hidden">{{ field.label }}</label>{% endif %}{{ field }}{% endfor %}
         {% endblock %}
         {% block actions-submit %}
-            <button type="submit" class="btn {{ jazzmin_ui.button_classes.primary }}" style="margin-right: 5px; margin-left: 15px;" title="{% trans "Run the selected action" %}" name="index" value="{{ action_index|default:0 }}">
+            <button type="submit" class="btn {{ jazzmin_ui.button_classes.primary }}" title="{% trans "Run the selected action" %}" name="index" value="{{ action_index|default:0 }}">
                 {% trans "Go" %}
             </button>
         {% endblock %}
