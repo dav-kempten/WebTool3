@@ -32,6 +32,9 @@ export const CLIMBING_GROUP = {
   leaders: 'Helena, Matthias, Lisl und Joo',
 };
 
+/** The section's privacy policy, as linked in the footer of dav-kempten.de. */
+export const PRIVACY_URL = 'https://www.dav-kempten.de/datenschutz';
+
 type State = 'loading' | 'missing' | 'closed' | 'open' | 'sending' | 'done';
 
 /** "Donnerstag, 4. Februar 2027 um 19:00 Uhr", in German time wherever the browser is. */
@@ -82,6 +85,7 @@ export class InterestFormPage implements OnInit, OnDestroy {
   readonly key = input.required<string>();
 
   readonly texts = CLIMBING_GROUP;
+  readonly privacyUrl = PRIVACY_URL;
   readonly state = signal<State>('loading');
   readonly info = signal<InterestFormInfo | null>(null);
   readonly done = signal<InterestDone | null>(null);

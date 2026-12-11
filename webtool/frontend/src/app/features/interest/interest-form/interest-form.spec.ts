@@ -57,6 +57,11 @@ describe('InterestFormPage', () => {
     expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, nofollow');
     expect(fixture.nativeElement.textContent).toContain('Kletterbereich Vorstieg ab 7-');
     expect(fixture.nativeElement.textContent).toContain('Helena, Matthias, Lisl und Joo');
+    const privacy = fixture.nativeElement.querySelector('.avk-interest-privacy a') as HTMLAnchorElement;
+    expect(privacy.href).toBe('https://www.dav-kempten.de/datenschutz');
+    expect(privacy.target).toBe('_blank');
+    // Outside the consent label: clicking the link must not tick the box.
+    expect(privacy.closest('label')).toBeNull();
     // The date is not on the page before sending.
     expect(fixture.nativeElement.textContent).not.toContain('Erster Termin');
   });

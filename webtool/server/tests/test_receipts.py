@@ -5,7 +5,9 @@ Einreichen und die 300 kB des fertigen PDFs.
 """
 import datetime
 import io
+import os
 import random
+import re
 import shutil
 
 import pytest
@@ -218,3 +220,17 @@ def test_the_whole_way_with_receipts(tour):
     assert response.status_code == 200, response.content
     pdf = bytes(ClaimSubmission.objects.get(pk=response.json()['id']).pdf)
     assert pdf.startswith(b'%PDF') and len(pdf) <= receipts.LIMIT
+
+
+def test_the_dialog_names_the_limits_the_server_applies():
+    """The claim dialog tells the limits; they must be the ones receipts.py enforces."""
+    path = os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'src', 'app', 'models', 'claim.ts')
+    if not os.path.exists(path):
+        pytest.skip('frontend sources not mounted')
+    with open(path, encoding='utf-8') as source:
+        constants = {name: int(value.replace('_', '')) for name, value in
+                     re.findall(r'export const (RECEIPT_\w+) = ([\d_]+);', source.read())}
+    assert constants['RECEIPT_LIMIT'] == receipts.LIMIT
+    assert constants['RECEIPT_MAX_MB'] * 1024 * 1024 == receipts.MAX_UPLOAD
+    assert constants['RECEIPT_MAX_PDF_PAGES'] == receipts.MAX_PDF_PAGES
+    assert constants['RECEIPT_MAX_COUNT'] == receipts.MAX_RECEIPTS

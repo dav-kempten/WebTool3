@@ -229,10 +229,16 @@
               <p-checkbox formControlName="consent" [binary]="true" inputId="consent" (onChange)="edited('consent')" />
               <label for="consent">
                 Ich bin einverstanden, dass die Gruppenleitung meine Angaben für die Auswahl der Gruppe und die
-                Kontaktaufnahme verwendet. Sie gehen per E-Mail an die Gruppenleitung und werden nicht weitergegeben.
+                Kontaktaufnahme verwendet. Sie gehen per E-Mail an die Gruppenleitung, werden nicht weitergegeben
+                und nach sechs Monaten gelöscht.
               </label>
             </div>
             @if (problem('consent'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+            <!-- Außerhalb des Labels: ein Klick auf den Link soll das Häkchen nicht umschalten. -->
+            <p class="avk-interest-privacy">
+              Mehr dazu in der
+              <a [href]="privacyUrl" target="_blank" rel="noopener">Datenschutzerklärung der Sektion</a>.
+            </p>
           </fieldset>
 
           @if (error()) {

@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
 """Fragebogen für Interessierte: öffentlich, nur über den Link, mit Bot-Schutz (server/interest.py)."""
 import datetime
+import io
 import time
 
 import pytest
+from dateutil.relativedelta import relativedelta
 from django.core import mail
+from django.core.management import call_command
 from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -98,6 +101,8 @@ def test_a_reply_is_stored_mailed_and_shows_the_first_meeting(client, form):
     assert 'Wohlfühlgrad im Vorstieg: 7' in message.body
     assert 'Sicherungsgerät: Tube (ATC, Reverso …), Mit Klemmhebel (GriGri, Neox, Eddy …)' in message.body
     assert 'Fels: Noch nicht, hätte aber Lust' in message.body
+    deleted = (timezone.localtime(reply.created) + relativedelta(months=6)).strftime('%d.%m.%Y')
+    assert 'Im WebTool wird diese Antwort am {} gelöscht.'.format(deleted) in message.body
 
 
 def test_a_logged_in_visitor_needs_no_csrf_token(form):
@@ -216,3 +221,42 @@ def test_the_form_takes_at_most_twenty_replies_an_hour(client, form):
 def test_the_link_is_shown_in_the_admin(form):
     assert form.link == 'https://webtool.dav-kempten.de/mitmachen/' + form.key
     assert len(form.key) >= 20
+
+
+def stored_reply(form, created):
+    reply = InterestReply.objects.create(
+        form=form, first_name='Alt', last_name='Eintrag', email='alt@example.org', answers={})
+    InterestReply.objects.filter(pk=reply.pk).update(created=created)
+    return reply
+
+
+def purge(*args):
+    out = io.StringIO()
+    call_command('purge_interest_replies', *args, stdout=out)
+    return out.getvalue().strip()
+
+
+def test_replies_go_after_six_months(form):
+    now = timezone.now()
+    old = stored_reply(form, now - relativedelta(months=6, days=1))
+    fresh = stored_reply(form, now - relativedelta(months=6) + datetime.timedelta(hours=1))
+
+    assert purge('--dry-run') == 'would delete 1 replies'
+    assert InterestReply.objects.count() == 2
+
+    assert purge() == 'deleted 1 replies'
+    assert list(InterestReply.objects.all()) == [fresh]
+    assert not InterestReply.objects.filter(pk=old.pk).exists()
+    # The form itself stays.
+    assert InterestForm.objects.filter(pk=form.pk).exists()
+
+
+def test_purging_twice_changes_nothing(form):
+    stored_reply(form, timezone.now() - relativedelta(years=1))
+    assert purge() == 'deleted 1 replies'
+    assert purge() == 'deleted 0 replies'
+
+
+def test_purge_can_pretend_another_day(form):
+    stored_reply(form, timezone.now())
+    assert purge('--dry-run', '--today', (timezone.localdate() + relativedelta(months=7)).isoformat()) == 'would delete 1 replies'
