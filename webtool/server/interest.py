@@ -14,6 +14,8 @@ Kein Login, kein Captcha-Dienst von außen. Gegen Bots, so gut es ohne geht:
   sieht der Absender Erfolg, gespeichert und gemailt wird nichts.
 * Eine Frage, die Kletternde sofort beantworten, ein Bot nicht.
 * Höchstens PER_SENDER Antworten je Absender und PER_FORM je Fragebogen in der Stunde.
+
+Antworten werden KEEP_MONTHS nach Eingang gelöscht (purge_interest_replies, täglich per Cron).
 """
 import difflib
 import hashlib
@@ -26,6 +28,7 @@ from django.conf import settings
 from django.core import signing
 from django.core.cache import cache
 from django.core.mail import EmailMessage
+from dateutil.relativedelta import relativedelta
 from django.utils import timezone
 
 from rest_framework import permissions, serializers, status, viewsets
@@ -43,6 +46,14 @@ MAX_AGE = 3 * 60 * 60
 PER_SENDER = 10
 PER_FORM = 20
 HOUR = 60 * 60
+#: So lange bleiben Antworten gespeichert; der Text am Formular nennt dieselbe Frist.
+KEEP_MONTHS = 6
+
+
+def expired_replies(now=None):
+    """Antworten, die älter als KEEP_MONTHS sind."""
+    limit = (now or timezone.now()) - relativedelta(months=KEEP_MONTHS)
+    return InterestReply.objects.filter(created__lt=limit)
 
 #: Auswahllisten je Fragebogen: (Wert, Text). Das Frontend zeigt die Texte, die Mail auch.
 OPTIONS = {
@@ -244,7 +255,12 @@ def mail_body(form, reply):
     for name, label in LABELS:
         if a.get(name):
             lines.append('{}: {}'.format(label, text_of(form.kind, name, a[name])))
-    lines += ['', 'Eine Antwort auf diese Mail geht direkt an {}.'.format(reply.email)]
+    lines += [
+        '',
+        'Eine Antwort auf diese Mail geht direkt an {}.'.format(reply.email),
+        'Im WebTool wird diese Antwort am {:%d.%m.%Y} gelöscht.'.format(
+            timezone.localtime(reply.created) + relativedelta(months=KEEP_MONTHS)),
+    ]
     return '\n'.join(lines)
 
 

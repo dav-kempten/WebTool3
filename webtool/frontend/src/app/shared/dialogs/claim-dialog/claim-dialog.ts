@@ -35,6 +35,9 @@ import {
   ClimbingPriceItem,
   CLAIM_PDF_ESTIMATE,
   RECEIPT_LIMIT,
+  RECEIPT_MAX_COUNT,
+  RECEIPT_MAX_MB,
+  RECEIPT_MAX_PDF_PAGES,
   RECEIPT_SHRINK,
   CLAIM_STAGES,
   emissionForServer,
@@ -375,6 +378,9 @@ export class ClaimDialog {
    * Platz im PDF (höchstens 300 kB): die Abrechnung plus die Belege in bester
    * Qualität. Darüber verkleinert das Backend die Belege, bis etwa 100 dpi.
    */
+  /** Was das Hochladen annimmt, für den Hinweis unter dem Knopf. */
+  readonly receiptRules = { maxMb: RECEIPT_MAX_MB, pdfPages: RECEIPT_MAX_PDF_PAGES, count: RECEIPT_MAX_COUNT };
+
   readonly receiptSpace = computed(() => {
     const used = CLAIM_PDF_ESTIMATE + this.receipts().reduce((sum, r) => sum + r.size, 0);
     const shrunk = CLAIM_PDF_ESTIMATE + (used - CLAIM_PDF_ESTIMATE) * RECEIPT_SHRINK;

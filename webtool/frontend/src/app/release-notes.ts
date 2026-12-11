@@ -19,6 +19,8 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     changes: [
       'Neu: Fragebögen für Interessierte, zuerst für die neue Klettergruppe für Erwachsene. Die Seite braucht keine Anmeldung und ist nur über ihren Link erreichbar. Jede Antwort geht per E-Mail an die Gruppenleitung; wer abgeschickt hat, sieht den ersten Termin.',
       'Für die Geschäftsstelle: Im Admin stehen unter „Fragebögen für Interessierte“ der Link, Empfänger und Termin; unter „Antworten auf Fragebögen“ alle eingegangenen Antworten.',
+      'Fragebögen: Unter der Einwilligung steht ein Link zur Datenschutzerklärung der Sektion. Antworten werden sechs Monate nach Eingang automatisch gelöscht; die E-Mail an die Gruppenleitung nennt das Datum.',
+      'Abrechnung: Unter „Beleg hochladen“ steht jetzt, was angenommen wird – Fotos in jeder Größe, PDFs bis 15 MB (davon die ersten 6 Seiten), höchstens 10 Belege, zusammen mit der Abrechnung komprimiert auf 300 kB.',
       'Für die Geschäftsstelle: Der Admin hat ein neues Aussehen (Jazzmin 4). Nach „Alle … auswählen“ in einer Liste lässt sich die Auswahl wieder aufheben.',
       'Im Hintergrund: Django 6.1 und weitere aktualisierte Pakete.',
     ],

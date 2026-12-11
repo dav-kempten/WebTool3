@@ -497,6 +497,11 @@
             </div>
           }
         </div>
+        <p class="avk-claim-muted avk-claim-receipt-rules">
+          Fotos in jeder Größe, sie werden beim Hochladen verkleinert. PDFs bis {{ receiptRules.maxMb }} MB, davon zählen die
+          ersten {{ receiptRules.pdfPages }} Seiten. Höchstens {{ receiptRules.count }} Belege; Abrechnung und Belege werden
+          zusammen auf {{ receiptSpace().limitKb }} kB komprimiert.
+        </p>
         @if (receiptError()) {
           <small class="avk-claim-error">{{ receiptError() }}</small>
         }

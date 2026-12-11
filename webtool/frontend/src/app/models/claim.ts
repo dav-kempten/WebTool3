@@ -314,6 +314,10 @@ export const RECEIPT_LIMIT = 300_000;
 export const CLAIM_PDF_ESTIMATE = 40_000;
 /** Wie weit das Backend die Belege höchstens verkleinert (bis etwa 100 dpi, geringere Qualität). */
 export const RECEIPT_SHRINK = 0.4;
+/** Grenzen beim Hochladen, wie in server/receipts.py (MAX_UPLOAD, MAX_PDF_PAGES, MAX_RECEIPTS). */
+export const RECEIPT_MAX_MB = 15;
+export const RECEIPT_MAX_PDF_PAGES = 6;
+export const RECEIPT_MAX_COUNT = 10;
 
 export interface ClaimRates {
   tour: { short: string; long: string };
