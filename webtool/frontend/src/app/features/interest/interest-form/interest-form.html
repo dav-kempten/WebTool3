@@ -248,5 +248,37 @@
         </form>
       }
     }
+
+    @if (info()?.ticket) {
+      <details class="avk-interest-support" (toggle)="supportOpened($any($event.target).open)">
+        <summary>Probleme mit dem Formular? Schreib uns.</summary>
+        @if (supportState() === 'sent') {
+          <p class="avk-interest-support-done" role="status">
+            <span class="pi pi-check-circle" aria-hidden="true"></span> {{ supportFeedback() }}
+          </p>
+        } @else {
+          <form [formGroup]="supportForm" (ngSubmit)="sendSupport()" novalidate class="avk-interest-support-form">
+            <div class="avk-field">
+              <label for="supportEmail">Deine E-Mail-Adresse, für die Antwort</label>
+              <input id="supportEmail" pInputText type="email" formControlName="email" autocomplete="email" />
+            </div>
+            <div class="avk-field">
+              <label for="supportMessage">Was klappt nicht?</label>
+              <textarea id="supportMessage" pTextarea rows="3" formControlName="message"></textarea>
+            </div>
+            <!-- Honeypot wie im Fragebogen. -->
+            <div class="avk-interest-hp" aria-hidden="true">
+              <label for="supportWebsite">Website</label>
+              <input id="supportWebsite" type="text" formControlName="website" tabindex="-1" autocomplete="off" />
+            </div>
+            @if (supportState() === 'failed' && supportFeedback()) {
+              <small class="avk-interest-error">{{ supportFeedback() }}</small>
+            }
+            <p-button type="submit" label="Nachricht senden" icon="pi pi-envelope" severity="secondary" [outlined]="true"
+                      size="small" [loading]="supportState() === 'sending'" />
+          </form>
+        }
+      </details>
+    }
   </p-card>
 </section>

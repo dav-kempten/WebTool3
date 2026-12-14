@@ -36,6 +36,13 @@ export class InterestService {
     });
   }
 
+  /** A short message about a problem with the form; it goes to the WebTool support. */
+  support(key: string, body: Record<string, unknown>): Observable<{ detail: string }> {
+    return this.http.post<{ detail: string }>(`/api/frontend/interest/${encodeURIComponent(key)}/support/`, body, {
+      headers: JSON_HEADERS,
+    });
+  }
+
   send(key: string, body: Record<string, unknown>): Observable<InterestDone> {
     return this.http.post<InterestDone>(`/api/frontend/interest/${encodeURIComponent(key)}/reply/`, body, {
       headers: JSON_HEADERS,

@@ -99,7 +99,7 @@ def test_a_reply_is_stored_mailed_and_shows_the_first_meeting(client, form):
     assert message.subject == 'Klettergruppe für Erwachsene: Anna Alpin'
     assert 'E-Mail: anna@example.org' in message.body and 'Telefon: 0831 123' in message.body
     assert 'Wohlfühlgrad im Vorstieg: 7' in message.body
-    assert 'Sicherungsgerät: Tube (ATC, Reverso …), Mit Klemmhebel (GriGri, Neox, Eddy …)' in message.body
+    assert 'Sicherungsgerät: Tube (ATC, Reverso …), Halbautomat mit Klemmnocke (GriGri, Neox, Pinch …)' in message.body
     assert 'Fels: Noch nicht, hätte aber Lust' in message.body
     deleted = (timezone.localtime(reply.created) + relativedelta(months=6)).strftime('%d.%m.%Y')
     assert 'Im WebTool wird diese Antwort am {} gelöscht.'.format(deleted) in message.body
@@ -260,3 +260,76 @@ def test_purging_twice_changes_nothing(form):
 def test_purge_can_pretend_another_day(form):
     stored_reply(form, timezone.now())
     assert purge('--dry-run', '--today', (timezone.localdate() + relativedelta(months=7)).isoformat()) == 'would delete 1 replies'
+
+
+def support_url(form):
+    return '/api/frontend/interest/{}/support/'.format(form.key)
+
+
+def problem(form, **changes):
+    body = {
+        'ticket': interest.ticket(form.key, issued=time.time() - 60), 'website': '',
+        'email': 'anna@example.org', 'message': 'Beim Abschicken kommt immer ein Fehler.',
+    }
+    body.update(changes)
+    return body
+
+
+def test_a_problem_goes_to_support_not_to_the_group(client, form, settings):
+    settings.SUPPORT_RECIPIENTS = ['support@example.org']
+    response = client.post(support_url(form), problem(form), format='json', HTTP_USER_AGENT='Testbrowser/1.0')
+    assert response.status_code == 201, response.json()
+    message = mail.outbox[0]
+    assert message.to == ['support@example.org'] and message.reply_to == ['anna@example.org']
+    assert message.subject == '[Webtool-Support] Fragebogen „Klettergruppe für Erwachsene“'
+    assert 'Beim Abschicken kommt immer ein Fehler.' in message.body
+    assert form.link in message.body and 'Testbrowser/1.0' in message.body
+    assert not InterestReply.objects.exists()
+
+
+def test_support_works_after_sending_and_with_a_day_old_page(client, form):
+    sent = answer(form)
+    assert client.post(url(form, True), sent, format='json').status_code == 201
+    assert client.post(support_url(form), problem(form, ticket=sent['ticket']), format='json').status_code == 201
+    old = interest.ticket(form.key, issued=time.time() - 20 * 60 * 60)
+    assert client.post(support_url(form), problem(form, ticket=old), format='json').status_code == 201
+
+
+@pytest.mark.parametrize('ticket', ['', 'kaputt', 'too-old', 'too-fast', 'other-form'])
+def test_support_needs_a_loaded_page(client, form, ticket):
+    tickets = {
+        'too-old': interest.ticket(form.key, issued=time.time() - 25 * 60 * 60),
+        'too-fast': interest.ticket(form.key),
+        'other-form': interest.ticket('anderer-schluessel', issued=time.time() - 60),
+    }
+    response = client.post(support_url(form), problem(form, ticket=tickets.get(ticket, ticket)), format='json')
+    assert response.status_code == 400
+    assert not mail.outbox
+
+
+@pytest.mark.parametrize('changes, field', [
+    ({'email': 'keine-adresse'}, 'email'),
+    ({'message': 'Hilfe'}, 'message'),
+])
+def test_support_names_the_field(client, form, changes, field):
+    response = client.post(support_url(form), problem(form, **changes), format='json')
+    assert response.status_code == 400 and field in response.json()
+
+
+def test_support_honeypot_pretends_and_sends_nothing(client, form):
+    response = client.post(support_url(form), problem(form, website='http://spam.example'), format='json')
+    assert response.status_code == 201 and not mail.outbox
+
+
+def test_support_takes_three_messages_an_hour(client, form):
+    for _ in range(interest.SUPPORT_PER_SENDER):
+        assert client.post(support_url(form), problem(form), format='json').status_code == 201
+    assert client.post(support_url(form), problem(form), format='json').status_code == 429
+    assert len(mail.outbox) == interest.SUPPORT_PER_SENDER
+
+
+def test_a_failing_support_mail_says_so(client, form, monkeypatch):
+    def broken(*args, **kwargs):
+        raise OSError('kein Mailserver')
+    monkeypatch.setattr('django.core.mail.EmailMessage.send', broken)
+    assert client.post(support_url(form), problem(form), format='json').status_code == 502
