@@ -23,19 +23,20 @@ export const CLIMBING_GROUP = {
   intro:
     'Wir starten eine neue Klettergruppe für Erwachsene in der Sektion Allgäu-Kempten und suchen Leute, die dabei sein wollen.',
   wanted: [
-    'ambitionierte Sportkletterer',
+    'ambitionierte Sportkletter*innen',
     'Kletterbereich Vorstieg ab 7-',
     'Gute Sicherungskompetenz',
     'Lust auf oder Erfahrung im Felsklettern',
     'du hast Bock dich selber einzubringen und in einer Gruppe zu sein',
   ],
-  leaders: 'Helena, Matthias, Lisl und Joo',
+  leaders: 'Helen, Matthias, Lisl und Joo',
 };
 
 /** The section's privacy policy, as linked in the footer of dav-kempten.de. */
 export const PRIVACY_URL = 'https://www.dav-kempten.de/datenschutz';
 
 type State = 'loading' | 'missing' | 'closed' | 'open' | 'sending' | 'done';
+type SupportState = 'idle' | 'sending' | 'sent' | 'failed';
 
 /** "Donnerstag, 4. Februar 2027 um 19:00 Uhr", in German time wherever the browser is. */
 export function meetingText(iso: string): string {
@@ -114,6 +115,15 @@ export class InterestFormPage implements OnInit, OnDestroy {
     // Honeypot: hidden from people, filled in by form-filling bots.
     website: [''],
   });
+
+  /** The small help form at the bottom, for when the questionnaire itself fails. */
+  readonly supportForm = this.fb.nonNullable.group({
+    email: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
+    message: ['', [Validators.required, Validators.minLength(10), Validators.maxLength(2000)]],
+    website: [''],
+  });
+  readonly supportState = signal<SupportState>('idle');
+  readonly supportFeedback = signal('');
 
   readonly firstName = signal('');
   readonly meeting = computed(() => {
@@ -221,6 +231,44 @@ export class InterestFormPage implements OnInit, OnDestroy {
             : Object.keys(fields).length
               ? 'Bitte prüf die markierten Felder.'
               : 'Das hat nicht geklappt. Bitte versuch es gleich noch einmal.',
+        );
+      },
+    });
+  }
+
+  /** Takes over the address from the questionnaire when the help form opens. */
+  supportOpened(open: boolean): void {
+    const email = this.supportForm.controls.email;
+    if (open && !email.value && this.form.controls.email.valid) {
+      email.setValue(this.form.controls.email.value);
+    }
+  }
+
+  sendSupport(): void {
+    if (this.supportForm.invalid) {
+      this.supportState.set('failed');
+      this.supportFeedback.set('Bitte gib deine E-Mail-Adresse an und beschreib das Problem in ein paar Worten.');
+      return;
+    }
+    this.supportState.set('sending');
+    this.supportFeedback.set('');
+    this.service.support(this.key(), { ...this.supportForm.getRawValue(), ticket: this.info()?.ticket ?? '' }).subscribe({
+      next: (body) => {
+        this.supportState.set('sent');
+        this.supportFeedback.set(body?.detail ?? 'Deine Nachricht ist unterwegs.');
+      },
+      error: (response: HttpErrorResponse) => {
+        const body = response.error ?? {};
+        const first = (value: unknown) => (Array.isArray(value) ? String(value[0]) : String(value));
+        this.supportState.set('failed');
+        this.supportFeedback.set(
+          typeof body.detail === 'string'
+            ? body.detail
+            : body.email
+              ? first(body.email)
+              : body.message
+                ? first(body.message)
+                : 'Das hat nicht geklappt. Bitte versuch es gleich noch einmal.',
         );
       },
     });

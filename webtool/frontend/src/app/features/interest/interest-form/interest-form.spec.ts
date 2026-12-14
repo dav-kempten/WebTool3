@@ -56,7 +56,7 @@ describe('InterestFormPage', () => {
     expect(page.state()).toBe('open');
     expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, nofollow');
     expect(fixture.nativeElement.textContent).toContain('Kletterbereich Vorstieg ab 7-');
-    expect(fixture.nativeElement.textContent).toContain('Helena, Matthias, Lisl und Joo');
+    expect(fixture.nativeElement.textContent).toContain('Helen, Matthias, Lisl und Joo');
     const privacy = fixture.nativeElement.querySelector('.avk-interest-privacy a') as HTMLAnchorElement;
     expect(privacy.href).toBe('https://www.dav-kempten.de/datenschutz');
     expect(privacy.target).toBe('_blank');
@@ -141,6 +141,29 @@ describe('InterestFormPage', () => {
 });
 
 describe('meetingText', () => {
+  it('sends a problem to support with the ticket and the address from the form', () => {
+    const { fixture, page, http } = setup();
+    http.expectOne(() => true).flush(INFO);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.avk-interest-support summary')?.textContent).toContain('Probleme');
+
+    page.sendSupport();
+    expect(page.supportState()).toBe('failed');
+
+    page.form.patchValue({ email: 'anna@example.org' });
+    page.supportOpened(true);
+    expect(page.supportForm.controls.email.value).toBe('anna@example.org');
+    page.supportForm.patchValue({ message: 'Der Knopf reagiert nicht.' });
+    page.sendSupport();
+    const request = http.expectOne('/api/frontend/interest/abcdefghijklmnopqrstuv/support/');
+    expect(request.request.body).toEqual({
+      email: 'anna@example.org', message: 'Der Knopf reagiert nicht.', website: '', ticket: 'TICKET',
+    });
+    request.flush({ detail: 'Deine Nachricht ist unterwegs. Wir melden uns per E-Mail.' }, { status: 201, statusText: 'Created' });
+    expect(page.supportState()).toBe('sent');
+    expect(page.supportFeedback()).toContain('unterwegs');
+  });
+
   it('writes the date in German time', () => {
     expect(meetingText('2027-02-04T18:00:00Z')).toBe('Donnerstag, 4. Februar 2027 um 19:00 Uhr');
   });

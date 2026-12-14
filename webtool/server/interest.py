@@ -5,6 +5,7 @@
 GET  /api/frontend/interest/<Schlüssel>/        Auswahllisten und ein Ticket fürs Abschicken
 POST /api/frontend/interest/<Schlüssel>/reply/  Antwort speichern, an den Empfänger mailen,
                                                 Termin zurückgeben
+POST /api/frontend/interest/<Schlüssel>/support/ Problem mit dem Formular an SUPPORT_RECIPIENTS mailen
 
 Kein Login, kein Captcha-Dienst von außen. Gegen Bots, so gut es ohne geht:
 
@@ -46,6 +47,11 @@ MAX_AGE = 3 * 60 * 60
 PER_SENDER = 10
 PER_FORM = 20
 HOUR = 60 * 60
+#: Hilfe bei Problemen: höchstens so viele Nachrichten je Stunde; das Ticket gilt dafür einen Tag lang
+#: und mehrfach, auch nach dem Abschicken -- wer Probleme hat, hatte die Seite oft lange offen.
+SUPPORT_PER_SENDER = 3
+SUPPORT_PER_FORM = 10
+SUPPORT_MAX_AGE = 24 * HOUR
 #: So lange bleiben Antworten gespeichert; der Text am Formular nennt dieselbe Frist.
 KEEP_MONTHS = 6
 
@@ -74,17 +80,17 @@ OPTIONS = {
             ('keen', 'Noch nicht, hätte aber Lust'), ('hall', 'Eher nur in der Halle'),
         ],
         'device': [
-            ('tube', 'Tube (ATC, Reverso …)'), ('assisted', 'Halbautomat mit Tube-Form (Mega Jul, Smart, Click Up …)'),
-            ('cam', 'Mit Klemmhebel (GriGri, Neox, Eddy …)'), ('other', 'Anderes'),
+            ('tube', 'Tube (ATC, Reverso …)'), ('assisted', 'Auto-Tuber (Jul², Smart, Click Up …)'),
+            ('cam', 'Halbautomat mit Klemmnocke (GriGri, Neox, Pinch …)'), ('other', 'Anderes'),
         ],
         'belay': [
             ('basic', 'Toprope sicher, im Vorstieg noch wenig Erfahrung'),
             ('solid', 'Sicher im Vorstieg, auch bei Stürzen'),
-            ('expert', 'Sehr sicher: weich sichern, Seilschaften mit großem Gewichtsunterschied, anderen helfen'),
+            ('expert', 'Sehr sicher: weich sichern, Seilschaften mit großem Gewichtsunterschied'),
         ],
         'motivation': [
             ('harder', 'Besser werden, schwerer klettern'), ('rock', 'Raus an den Fels'),
-            ('partners', 'Feste Kletterpartner finden'), ('group', 'Teil einer Gruppe sein'),
+            ('partners', 'Feste Kletterpartner*innen finden'), ('group', 'Teil einer Gruppe sein'),
             ('contribute', 'Mich einbringen und mitgestalten'),
         ],
         'member': [
@@ -131,6 +137,7 @@ def ticket(key, issued=None):
 
 
 RELOAD = 'Bitte lade die Seite neu und schick den Bogen noch einmal ab.'
+SUPPORT_RELOAD = 'Bitte lade die Seite neu und schick die Nachricht noch einmal.'
 
 
 def check_ticket(value, key):
@@ -148,6 +155,18 @@ def check_ticket(value, key):
     if cache.get(ticket_slot(data['n'])):
         raise ValidationError({'detail': 'Dieser Bogen ist schon abgeschickt. Lade die Seite neu, wenn du noch einmal schreiben willst.'})
     return data['n']
+
+
+def check_support_ticket(value, key):
+    """Wie check_ticket, aber länger gültig und nicht verbraucht: nur ein Beleg, dass die Seite geladen war."""
+    try:
+        data = signing.loads(value or '', salt=SALT, max_age=SUPPORT_MAX_AGE)
+    except signing.BadSignature:
+        raise ValidationError({'detail': SUPPORT_RELOAD})
+    if data.get('k') != key or time.time() - data.get('t', 0) > SUPPORT_MAX_AGE:
+        raise ValidationError({'detail': SUPPORT_RELOAD})
+    if time.time() - data.get('t', 0) < MIN_SECONDS:
+        raise ValidationError({'detail': 'Das ging sehr schnell. Bitte schick die Nachricht in ein paar Sekunden noch einmal.'})
 
 
 def ticket_slot(number):
@@ -223,6 +242,25 @@ class ClimbingGroupSerializer(serializers.Serializer):
 
 
 SERIALIZERS = {'climbing-group': ClimbingGroupSerializer}
+
+
+class SupportSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+    message = serializers.CharField(min_length=10, max_length=2000)
+
+
+def support_body(form, data, request):
+    return '\n'.join([
+        'Problem mit dem Fragebogen „{}“ ({}).'.format(form.name, form.link),
+        '',
+        'Von: {}'.format(data['email']),
+        'Gesendet: {:%d.%m.%Y, %H:%M} Uhr'.format(timezone.localtime()),
+        'Browser: {}'.format(request.META.get('HTTP_USER_AGENT', '–')[:300]),
+        '',
+        data['message'].strip(),
+        '',
+        'Eine Antwort auf diese Mail geht direkt an {}.'.format(data['email']),
+    ])
 
 CONTACT = ('firstName', 'lastName', 'email', 'phone', 'consent', 'human')
 
@@ -338,3 +376,39 @@ class InterestViewSet(viewsets.ViewSet):
             # Gespeichert ist die Antwort; im Admin steht sie mit "Gemailt: nein".
             logger.exception('Fragebogen %s: Mail für Antwort %s ging nicht raus', form.pk, reply.pk)
         return Response(done, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'])
+    def support(self, request, key=None):
+        """Kurze Nachricht bei Problemen mit dem Formular, an den Support statt an die Gruppenleitung."""
+        form = self.form_of(key)
+        check_support_ticket(request.data.get('ticket'), form.key)
+        limits = (('support:sender:' + sender(request), SUPPORT_PER_SENDER),
+                  ('support:form:{}'.format(form.pk), SUPPORT_PER_FORM))
+        if not all(below_limit(name, limit) for name, limit in limits):
+            return Response({'detail': 'Gerade kommen zu viele Nachrichten an. Bitte versuch es in einer Stunde noch einmal.'},
+                            status=status.HTTP_429_TOO_MANY_REQUESTS)
+        sent = Response({'detail': 'Deine Nachricht ist unterwegs. Wir melden uns per E-Mail.'},
+                        status=status.HTTP_201_CREATED)
+        if (request.data.get('website') or '').strip():
+            logger.info('Fragebogen %s: Honeypot im Support gefüllt, verworfen', form.pk)
+            return sent
+
+        serializer = SupportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        for name, _ in limits:
+            count_reply(name)
+        data = serializer.validated_data
+        message = EmailMessage(
+            subject='{} Fragebogen „{}“'.format(settings.SUPPORT_SUBJECT_PREFIX, form.name),
+            body=support_body(form, data, request),
+            from_email=settings.SUPPORT_FROM_EMAIL,
+            to=list(settings.SUPPORT_RECIPIENTS),
+            reply_to=[data['email']],
+        )
+        try:
+            message.send(fail_silently=False)
+        except Exception:
+            logger.exception('Fragebogen %s: Supportnachricht ging nicht raus', form.pk)
+            return Response({'detail': 'Die Nachricht konnte nicht versendet werden. Bitte versuch es später noch einmal.'},
+                            status=status.HTTP_502_BAD_GATEWAY)
+        return sent
