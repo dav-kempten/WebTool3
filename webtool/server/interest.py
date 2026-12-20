@@ -93,6 +93,10 @@ OPTIONS = {
             ('partners', 'Feste Kletterpartner*innen finden'), ('group', 'Teil einer Gruppe sein'),
             ('contribute', 'Mich einbringen und mitgestalten'),
         ],
+        'previous': [
+            ('group', 'Ja, ich war in der bisherigen Gruppe'), ('waitlist', 'Ich stand auf der Warteliste'),
+            ('no', 'Keins von beidem'),
+        ],
         'member': [
             ('kempten', 'Ja, Sektion Allgäu-Kempten'), ('other', 'Ja, andere Sektion'), ('no', 'Nein, noch nicht'),
         ],
@@ -124,7 +128,8 @@ def knows(answer, stems):
     return False
 
 LABELS = (
-    ('member', 'DAV-Mitglied'), ('since', 'Klettert seit'), ('frequency', 'Wie oft'), ('grade', 'Wohlfühlgrad im Vorstieg'),
+    ('member', 'DAV-Mitglied'), ('previous', 'Bisherige Erwachsenen-Klettergruppe'),
+    ('since', 'Klettert seit'), ('frequency', 'Wie oft'), ('grade', 'Wohlfühlgrad im Vorstieg'),
     ('rock', 'Fels'), ('device', 'Sicherungsgerät'), ('deviceOther', 'Anderes Gerät'),
     ('belay', 'Sicherungskompetenz'), ('motivation', 'Motivation'), ('expectations', 'Erwartungen an die Gruppe'),
 )
@@ -212,6 +217,7 @@ class ClimbingGroupSerializer(serializers.Serializer):
     email = serializers.EmailField(max_length=254)
     phone = serializers.CharField(max_length=40, required=False, allow_blank=True, default='')
     member = choice('climbing-group', 'member')
+    previous = choice('climbing-group', 'previous')
     since = choice('climbing-group', 'since')
     frequency = choice('climbing-group', 'frequency')
     grade = choice('climbing-group', 'grade')

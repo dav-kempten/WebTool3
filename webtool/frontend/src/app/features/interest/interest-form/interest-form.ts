@@ -101,6 +101,7 @@ export class InterestFormPage implements OnInit, OnDestroy {
     email: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
     phone: ['', Validators.maxLength(40)],
     member: ['', Validators.required],
+    previous: ['', Validators.required],
     since: ['', Validators.required],
     frequency: ['', Validators.required],
     grade: ['', Validators.required],
