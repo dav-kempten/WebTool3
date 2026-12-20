@@ -11,6 +11,7 @@ const INFO = {
   ticket: 'TICKET',
   options: {
     member: [{ value: 'kempten', label: 'Ja, Sektion Allgäu-Kempten' }],
+    previous: [{ value: 'no', label: 'Keins von beidem' }],
     since: [{ value: '3-5', label: '3–5 Jahre' }],
     frequency: [{ value: '2', label: 'zwei- bis dreimal pro Woche' }],
     grade: [{ value: '7', label: '7' }],
@@ -38,7 +39,7 @@ function setup() {
 
 function fill(page: InterestFormPage) {
   page.form.patchValue({
-    firstName: 'Anna', lastName: 'Alpin', email: 'anna@example.org', member: 'kempten',
+    firstName: 'Anna', lastName: 'Alpin', email: 'anna@example.org', member: 'kempten', previous: 'no',
     since: '3-5', frequency: '2', grade: '7', rock: 'keen', belay: 'solid',
     expectations: 'Nette Leute und raus an den Fels.', consent: true, human: 'Achter',
   });
@@ -74,7 +75,7 @@ describe('InterestFormPage', () => {
       (input: HTMLInputElement) => input.name,
     );
     // Without a name PrimeNG treats all radio buttons of the page as one group.
-    expect(new Set(names)).toEqual(new Set(['member', 'since', 'frequency', 'rock', 'belay']));
+    expect(new Set(names)).toEqual(new Set(['member', 'previous', 'since', 'frequency', 'rock', 'belay']));
   });
 
   it('says so when the link leads nowhere', () => {

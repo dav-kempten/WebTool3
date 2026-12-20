@@ -46,7 +46,7 @@ def answer(form, **changes):
         'ticket': interest.ticket(form.key, issued=time.time() - 60),
         'website': '',
         'firstName': 'Anna', 'lastName': 'Alpin', 'email': 'anna@example.org', 'phone': '0831 123',
-        'member': 'kempten', 'since': '3-5', 'frequency': '2', 'grade': '7', 'rock': 'keen',
+        'member': 'kempten', 'previous': 'waitlist', 'since': '3-5', 'frequency': '2', 'grade': '7', 'rock': 'keen',
         'device': ['tube', 'cam'], 'deviceOther': '', 'belay': 'solid',
         'motivation': ['rock', 'group'], 'expectations': 'Nette Leute und regelmäßig raus an den Fels.',
         'consent': True, 'human': 'Achterknoten',
@@ -99,6 +99,7 @@ def test_a_reply_is_stored_mailed_and_shows_the_first_meeting(client, form):
     assert message.subject == 'Klettergruppe für Erwachsene: Anna Alpin'
     assert 'E-Mail: anna@example.org' in message.body and 'Telefon: 0831 123' in message.body
     assert 'Wohlfühlgrad im Vorstieg: 7' in message.body
+    assert 'Bisherige Erwachsenen-Klettergruppe: Ich stand auf der Warteliste' in message.body
     assert 'Sicherungsgerät: Tube (ATC, Reverso …), Halbautomat mit Klemmnocke (GriGri, Neox, Pinch …)' in message.body
     assert 'Fels: Noch nicht, hätte aber Lust' in message.body
     deleted = (timezone.localtime(reply.created) + relativedelta(months=6)).strftime('%d.%m.%Y')
@@ -125,6 +126,7 @@ def test_a_failing_mail_keeps_the_reply(client, form, monkeypatch):
     ({'human': 'Mastwurf'}, 'human'),
     ({'consent': False}, 'consent'),
     ({'grade': '12'}, 'grade'),
+    ({'previous': 'vielleicht'}, 'previous'),
     ({'device': []}, 'device'),
     ({'device': ['other'], 'deviceOther': ' '}, 'deviceOther'),
     ({'expectations': 'kurz'}, 'expectations'),

@@ -84,6 +84,18 @@
               </div>
               @if (problem('member'); as p) { <small class="avk-interest-error">{{ p }}</small> }
             </div>
+            <div class="avk-field">
+              <span class="avk-interest-label" id="previousLabel">Warst du schon in der bisherigen Erwachsenen-Klettergruppe?</span>
+              <div class="avk-interest-choices" role="radiogroup" aria-labelledby="previousLabel">
+                @for (o of options('previous'); track o.value) {
+                  <div class="avk-interest-choice">
+                    <p-radiobutton formControlName="previous" name="previous" [value]="o.value" [inputId]="'previous-' + o.value" />
+                    <label [for]="'previous-' + o.value">{{ o.label }}</label>
+                  </div>
+                }
+              </div>
+              @if (problem('previous'); as p) { <small class="avk-interest-error">{{ p }}</small> }
+            </div>
           </fieldset>
 
           <fieldset>
