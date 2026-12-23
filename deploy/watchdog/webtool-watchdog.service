@@ -1,0 +1,11 @@
+[Unit]
+Description=Check nginx and Varnish, restart them if they hang
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/sbin/webtool-watchdog
+StateDirectory=webtool-watchdog
+StateDirectoryMode=0700
+TimeoutStartSec=10min

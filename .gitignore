@@ -70,6 +70,9 @@ personaldaten_json.py
 # von webtool/static/dav-kempten.jpg (das Logo im Admin).
 !webtool/frontend/public/dav-kempten.jpg
 
+# Installationsskript des Watchdogs, sonst von *.sh oben erfasst.
+!deploy/watchdog/install.sh
+
 # Wird bei jedem Build aus package.json und der Uhrzeit erzeugt
 # (webtool/frontend/scripts/build-info.mjs) und gehoert damit zum Build,
 # nicht zum Quellstand.

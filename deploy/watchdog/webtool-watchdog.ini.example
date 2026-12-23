@@ -1,0 +1,46 @@
+# Installed as /etc/webtool-watchdog.ini. This repository is public:
+# never commit the real recipient.
+
+[watchdog]
+recipient = @RECIPIENT@
+sender = django@dav-kempten.de
+smtp_host = localhost
+smtp_port = 25
+
+# Failed rounds in a row (one round per minute) before anything happens.
+failures = 3
+# Seconds to wait for an answer.
+timeout = 10
+# At most this many restarts per service within the window, then only mail.
+max_restarts = 3
+restart_window_minutes = 60
+# Pause between a restart and the check whether it helped.
+settle_seconds = 5
+# Repeat the mail for a problem that persists.
+reminder_hours = 24
+
+# --- Restarted automatically -------------------------------------------------
+# address: host:port or unix:/path of the listener. Must speak plain HTTP or
+# HTTPS, not the PROXY protocol.
+
+[service:nginx]
+unit = nginx
+address = 127.0.0.1:443
+config_test = nginx -t
+
+[service:varnish]
+unit = varnish
+address = 127.0.0.1:6081
+
+# --- Mail only ---------------------------------------------------------------
+
+[alert]
+# uwsgi is not restarted on purpose: a restart loads whatever code is on disk,
+# possibly without its migrations.
+units = uwsgi webtool-dramatiq
+urls = https://webtool.dav-kempten.de/
+    https://webtool.dav-kempten.de/api/frontend/values/
+certificates = webtool.dav-kempten.de
+certificate_days = 14
+disks = /
+disk_percent = 90
