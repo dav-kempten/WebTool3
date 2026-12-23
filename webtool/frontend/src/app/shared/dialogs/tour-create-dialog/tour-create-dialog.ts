@@ -3,6 +3,7 @@ import {
   OnInit,
   computed,
   inject,
+  input,
   model,
   signal,
 } from '@angular/core';
@@ -56,6 +57,10 @@ export class TourCreateDialog implements OnInit {
   private fb = inject(FormBuilder);
 
   readonly visible = model(false);
+  /** Tourenart, die beim Öffnen schon gewählt ist — aus der Bedarfsanzeige. */
+  readonly presetId = input<number | null>(null);
+  /** Legt die Tour als "Jugend on Tour" an. */
+  readonly youthOnTour = input(false);
 
   readonly minDate = tomorrow();
 
@@ -96,7 +101,7 @@ export class TourCreateDialog implements OnInit {
    * wiped the form right after each p-select selection.
    */
   onOpen(): void {
-    this.form.reset();
+    this.form.reset({ categoryId: this.presetId() });
     this.preliminaryEnabled.set(false);
   }
 
@@ -119,6 +124,7 @@ export class TourCreateDialog implements OnInit {
         : null,
       guideId:
         this.auth.isGuideOnly() ? (perm.guideId ?? null) : null,
+      youthOnTour: this.youthOnTour(),
     });
     this.visible.set(false);
   }

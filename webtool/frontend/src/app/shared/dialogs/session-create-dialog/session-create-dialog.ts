@@ -58,6 +58,8 @@ export class SessionCreateDialog implements OnInit {
   readonly visible = model(false);
   /** "Neues Event": nur die Gruppe "Events", nur für die Geschäftsstelle. */
   readonly events = input(false);
+  /** Gruppe, die beim Öffnen schon gewählt ist — aus der Bedarfsanzeige. */
+  readonly presetId = input<number | null>(null);
 
   /** Ein neuer Gruppentermin liegt immer in der Zukunft. */
   readonly minDate = tomorrow();
@@ -81,7 +83,7 @@ export class SessionCreateDialog implements OnInit {
 
   /** Beim Öffnen leeren, über (onShow) — siehe TourCreateDialog. */
   onOpen(): void {
-    this.form.reset();
+    this.form.reset({ collectiveId: this.presetId() });
     // Bei Events gibt es nur die eine Gruppe -- gleich vorwählen.
     if (this.events()) {
       this.form.controls.collectiveId.setValue(this.collectives()[0]?.id ?? null);

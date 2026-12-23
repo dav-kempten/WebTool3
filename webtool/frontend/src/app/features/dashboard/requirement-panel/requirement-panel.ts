@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
@@ -6,6 +6,15 @@ import {
   RequirementsStore,
   YouthRequirementsStore,
 } from '../../../core/stores/requirements.store';
+import { ValuesStore } from '../../../core/stores/values.store';
+import { AuthService } from '../../../core/services/auth.service';
+import { EVENTS_COLLECTIVE_CODE } from '../../../models/value';
+import { TourCreateDialog } from '../../../shared/dialogs/tour-create-dialog/tour-create-dialog';
+import { InstructionCreateDialog } from '../../../shared/dialogs/instruction-create-dialog/instruction-create-dialog';
+import {
+  SessionCreateDialog,
+  creatableCollectives,
+} from '../../../shared/dialogs/session-create-dialog/session-create-dialog';
 import {
   RequirementEntry,
   RequirementGroup,
@@ -21,6 +30,8 @@ import {
 export type RequirementStatus = 'met' | 'short' | 'open';
 
 export interface RequirementRow {
+  kind: RequirementGroup['kind'];
+  categoryId: number;
   code: string;
   name: string;
   actual: number;
@@ -37,6 +48,10 @@ export interface RequirementRow {
   note: string;
   icon: string;
   hint: string;
+  comment: string;
+  /** Whether this person may create events of this kind at all. */
+  canCreate: boolean;
+  createHint: string;
 }
 
 export interface RequirementGroupView {
@@ -66,6 +81,14 @@ export interface RequirementSectionView {
   summary: string;
   groups: RequirementGroupView[];
 }
+
+/** What a row's "Anlegen" button creates, for its tooltip. */
+const CREATE_LABELS: Record<RequirementGroup['kind'], string> = {
+  instruction: 'Kurs',
+  tour: 'Tour',
+  youth: 'Tour „Jugend on Tour“',
+  event: 'Event',
+};
 
 const STATUS_ICONS: Record<RequirementStatus, string> = {
   met: 'pi pi-check-circle',
@@ -105,7 +128,14 @@ function percentOf(actual: number, target: number): number {
 @Component({
   selector: 'avk-requirement-panel',
   standalone: true,
-  imports: [CardModule, ButtonModule, DatePipe],
+  imports: [
+    CardModule,
+    ButtonModule,
+    DatePipe,
+    TourCreateDialog,
+    InstructionCreateDialog,
+    SessionCreateDialog,
+  ],
   templateUrl: './requirement-panel.html',
   styleUrl: './requirement-panel.scss',
 })
@@ -115,6 +145,8 @@ export class RequirementPanel {
 
   private allStore = inject(RequirementsStore);
   private youthStore = inject(YouthRequirementsStore);
+  private values = inject(ValuesStore);
+  private auth = inject(AuthService);
   private readonly store = computed(() =>
     this.scope() === 'youth' ? this.youthStore : this.allStore,
   );
@@ -142,12 +174,53 @@ export class RequirementPanel {
     ),
   );
 
+  /** The row whose "Anlegen" was pressed; presets the dialogs below. */
+  readonly creating = signal<RequirementRow | null>(null);
+  readonly showTour = signal(false);
+  readonly showInstruction = signal(false);
+  readonly showSession = signal(false);
+
+  readonly presetId = computed(() => this.creating()?.categoryId ?? null);
+  readonly createsYouth = computed(() => this.creating()?.kind === 'youth');
+  /** EVT has its own dialog variant; JEV is created like any group date. */
+  readonly createsEvent = computed(() => this.creating()?.code === EVENTS_COLLECTIVE_CODE);
+
+  create(row: RequirementRow): void {
+    this.creating.set(row);
+    if (row.kind === 'instruction') {
+      this.showInstruction.set(true);
+    } else if (row.kind === 'event') {
+      this.showSession.set(true);
+    } else {
+      this.showTour.set(true);
+    }
+  }
+
+  /** The same rules the backend applies when the event is posted. */
+  private canCreate(
+    kind: RequirementGroup['kind'],
+    part: RequirementSection['part'],
+    entry: RequirementEntry,
+  ): boolean {
+    if (kind === 'event') {
+      return entry.code === EVENTS_COLLECTIVE_CODE
+        ? this.auth.isOfficeOrAbove()
+        : creatableCollectives(this.values.collectives(), this.auth.permission()).some(
+            (collective) => collective.id === entry.categoryId,
+          );
+    }
+    // Trainers only lead summer and winter courses themselves.
+    return kind === 'instruction' && part === 'other'
+      ? this.auth.isCoordinatorOrAbove()
+      : this.auth.isGuideOrAbove();
+  }
+
   refresh(): void {
     this.store().load();
   }
 
   private toSection(section: RequirementSection): RequirementSectionView {
-    const groups = section.groups.map((group) => this.toView(group));
+    const groups = section.groups.map((group) => this.toView(group, section.part));
     return {
       part: section.part,
       label: section.label,
@@ -163,7 +236,10 @@ export class RequirementPanel {
     };
   }
 
-  private toView(group: RequirementGroup): RequirementGroupView {
+  private toView(
+    group: RequirementGroup,
+    part: RequirementSection['part'],
+  ): RequirementGroupView {
     const missing = Math.max(0, group.minimum - group.actual);
     return {
       kind: group.kind,
@@ -174,13 +250,19 @@ export class RequirementPanel {
       percent: percentOf(group.actual, group.minimum),
       status: statusOf(group.actual, group.minimum),
       missing,
-      rows: group.entries.map((entry) => this.toRow(entry)),
+      rows: group.entries.map((entry) =>
+        this.toRow(entry, group.kind, this.canCreate(group.kind, part, entry)),
+      ),
       unplanned: group.unplanned,
       unplannedLabel: unplannedLabel(group.unplanned),
     };
   }
 
-  private toRow(entry: RequirementEntry): RequirementRow {
+  private toRow(
+    entry: RequirementEntry,
+    kind: RequirementGroup['kind'],
+    canCreate: boolean,
+  ): RequirementRow {
     const { actual, minimum, maximum, name, code } = entry;
     const status = statusOf(actual, minimum);
     // The track runs to the upper bound, so a span shows its headroom; the tick
@@ -190,6 +272,8 @@ export class RequirementPanel {
     const target = maximum > minimum ? `${minimum}–${maximum}` : `${minimum}`;
 
     return {
+      kind,
+      categoryId: entry.categoryId,
       code,
       name,
       actual,
@@ -205,6 +289,12 @@ export class RequirementPanel {
         missing > 0
           ? `${name}: ${actual} von ${target} eingestellt, ${missing} fehlen noch`
           : `${name}: ${actual} von ${target} eingestellt, Bedarf gedeckt`,
+      comment: entry.comment,
+      canCreate,
+      createHint:
+        status === 'met'
+          ? `${name}: Bedarf gedeckt`
+          : `${CREATE_LABELS[kind]} anlegen: ${name}`,
     };
   }
 }

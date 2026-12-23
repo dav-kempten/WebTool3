@@ -16,6 +16,8 @@ class RequirementEntrySerializer(serializers.Serializer):
     minimum = serializers.IntegerField(read_only=True)
     maximum = serializers.IntegerField(read_only=True)
     actual = serializers.IntegerField(read_only=True)
+    # Der Kommentar am Bedarf, leer ohne Bedarf.
+    comment = serializers.CharField(read_only=True)
 
 
 class RequirementGroupSerializer(serializers.Serializer):

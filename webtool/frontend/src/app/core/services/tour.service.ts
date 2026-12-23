@@ -24,6 +24,8 @@ export interface CreateTourPayload {
   deadline: string;
   preliminary: string | null;
   guideId: number | null;
+  /** Marks the tour "Jugend on Tour" from the start. */
+  youthOnTour?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -63,6 +65,9 @@ export class TourService {
       fitnessId: 1,
       stateId: 1,
     };
+    if (payload.youthOnTour) {
+      body['youthOnTour'] = true;
+    }
     if (payload.preliminary !== null) {
       body['preliminary'] = { startDate: payload.preliminary } as Event;
     }

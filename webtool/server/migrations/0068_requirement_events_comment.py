@@ -17,7 +17,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='requirement',
             name='comment',
-            field=models.TextField(blank=True, default='', help_text='Interne Notiz zu diesem Bedarf, nur hier im Admin sichtbar', verbose_name='Kommentar'),
+            field=models.TextField(blank=True, default='', help_text='Hinweis zu diesem Bedarf. Steht in der Bedarfsanzeige darunter, sichtbar für alle Angemeldeten', verbose_name='Kommentar'),
         ),
         migrations.AlterField(
             model_name='requirement',

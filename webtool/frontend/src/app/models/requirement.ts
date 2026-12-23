@@ -10,6 +10,8 @@ export interface RequirementEntry {
   /** Equals `minimum` unless the target is a span such as 10-12. */
   maximum: number;
   actual: number;
+  /** Note written at the target in the admin, empty if there is none. */
+  comment: string;
 }
 
 export interface RequirementGroup {

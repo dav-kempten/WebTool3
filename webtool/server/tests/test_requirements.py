@@ -414,6 +414,15 @@ def test_endpoint_needs_a_login(seeded):
     assert response.status_code in (401, 403)
 
 
+def test_endpoint_carries_the_comment(api, planning_season, skitour):
+    target = requirement(planning_season, skitour, Requirement.TOUR, 3)
+    target.comment = ' Bitte unter der Woche\n'
+    target.save()
+
+    body = api.get('/api/frontend/requirements/').json()
+    assert body['sections'][0]['groups'][0]['entries'][0]['comment'] == 'Bitte unter der Woche'
+
+
 # --- init_requirements ------------------------------------------------------
 
 def test_init_requirements_is_idempotent(seeded, course_topic):

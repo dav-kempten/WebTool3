@@ -8,7 +8,7 @@ import pytest
 
 from server import features
 from server.models import Category, Requirement, Season, Session
-from server.tests.helpers import THIS, day, post_tour
+from server.tests.helpers import THIS, day, post_tour, state
 from server.tests.test_events import make_collective, post_session
 from server.tests.test_edit_lock import make_guide
 
@@ -137,6 +137,19 @@ def test_with_a_youth_category_the_mark_stays(api, seeded, youth_category):
 def test_without_a_youth_category_the_mark_can_be_removed(api, seeded):
     tour = youth_tour(api)
     assert put_tour(api, tour, youthOnTour=False).youth_on_tour is False
+
+
+def test_a_tour_can_be_created_as_youth_on_tour(api, seeded, skitour):
+    """So legt „Anlegen“ in der Bedarfsanzeige Jugendtouren jeder Kategorie an."""
+    response = api.post('/api/frontend/tours/', {
+        'category': skitour.pk, 'tour': {'startDate': day(THIS, '03-01')},
+        'deadline': {'startDate': day(THIS, '02-20')}, 'guideId': None,
+        'skillId': seeded.skill_list.order_by('pk').first().pk,
+        'fitnessId': seeded.fitness_list.order_by('pk').first().pk,
+        'stateId': state('In Arbeit').pk, 'youthOnTour': True,
+    }, format='json')
+    assert response.status_code == 201, response.content
+    assert Requirement.actual_counts(seeded, Requirement.YOUTH) == {skitour.pk: 1}
 
 
 def test_only_youth_on_tour_counts(api, seeded, skitour):

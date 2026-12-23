@@ -70,12 +70,6 @@ function requirementsStore(scope: RequirementScope) {
 
       return {
         load,
-        /** Loads once; later calls are no-ops until `load` is asked for again. */
-        ensureOverview(): void {
-          if (!store.loaded() && !store.loading()) {
-            load();
-          }
-        },
         reset(): void {
           patchState(store, initial);
         },

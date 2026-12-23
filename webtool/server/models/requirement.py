@@ -122,7 +122,7 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
     comment = models.TextField(
         'Kommentar',
         blank=True, default='',
-        help_text="Interne Notiz zu diesem Bedarf, nur hier im Admin sichtbar",
+        help_text="Hinweis zu diesem Bedarf. Steht in der Bedarfsanzeige darunter, sichtbar für alle Angemeldeten",
     )
 
     def natural_key(self):
@@ -361,6 +361,7 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
                     maximum=requirement.upper,
                     actual=counts.get(requirement.category_id, 0),
                     order=requirement.order,
+                    comment=requirement.comment.strip(),
                 ))
             for entry in cls._unplanned(kind, counts, planned):
                 unplanned[(entry.pop('part'), kind)].append(entry)
@@ -442,5 +443,6 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
                 maximum=0,
                 actual=counts[category.pk],
                 order=category.order,
+                comment='',
             ))
         return entries

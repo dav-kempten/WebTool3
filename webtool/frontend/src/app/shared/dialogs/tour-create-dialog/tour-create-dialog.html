@@ -1,5 +1,6 @@
 <p-dialog
-  header="Neue Tour"
+  [header]="youthOnTour() ? 'Neue Tour „Jugend on Tour“' : 'Neue Tour'"
+  appendTo="body"
   [modal]="true"
   [visible]="visible()"
   (visibleChange)="visible.set($event)"

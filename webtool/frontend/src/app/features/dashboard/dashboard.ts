@@ -204,10 +204,11 @@ export class Dashboard {
 
     // Der Bedarf steht jedem Angemeldeten offen -- gerade Trainer sollen sehen,
     // wo noch etwas fehlt. Wie oben an das Signal gehängt, nicht an ngOnInit:
-    // das Dashboard ist vor dem Login schon montiert.
+    // das Dashboard ist vor dem Login schon montiert. Bei jedem Besuch neu
+    // gezählt: wer von hier etwas angelegt hat, sieht es beim Zurückkommen.
     effect(() => {
       if (this.isLoggedIn()) {
-        this.requirements.ensureOverview();
+        this.requirements.load();
       }
     });
 

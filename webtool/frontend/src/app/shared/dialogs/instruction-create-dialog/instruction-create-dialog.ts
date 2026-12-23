@@ -3,6 +3,7 @@ import {
   OnInit,
   computed,
   inject,
+  input,
   model,
 } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -46,6 +47,8 @@ export class InstructionCreateDialog implements OnInit {
   private fb = inject(FormBuilder);
 
   readonly visible = model(false);
+  /** Thema, das beim Öffnen schon gewählt ist — aus der Bedarfsanzeige. */
+  readonly presetId = input<number | null>(null);
 
   readonly minDate = tomorrow();
 
@@ -59,23 +62,28 @@ export class InstructionCreateDialog implements OnInit {
    * backend, so a topic's id *is* its category's id. Pure indoor topics match
    * neither group and therefore drop out — mixed ones (e.g. summer + indoor)
    * stay, since only *pure* indoor offerings are meant to be excluded.
+   * A preset topic is always offered, whatever its season.
    */
   readonly topicGroups = computed(() => {
     const categoryById = this.values.categoryById();
     const summer: Topic[] = [];
     const winter: Topic[] = [];
+    const allYear: Topic[] = [];
     for (const topic of this.values.topics()) {
       const category = categoryById.get(topic.id);
       if (category?.summer) {
         summer.push(topic);
       } else if (category?.winter) {
         winter.push(topic);
+      } else if (topic.id === this.presetId()) {
+        allYear.push(topic);
       }
     }
     const byTitle = (a: Topic, b: Topic) => a.title.localeCompare(b.title, 'de');
     return [
       { label: 'Sommer', items: summer.sort(byTitle) },
       { label: 'Winter', items: winter.sort(byTitle) },
+      { label: 'Ganzjährig', items: allYear },
     ].filter((group) => group.items.length > 0);
   });
 
@@ -85,7 +93,7 @@ export class InstructionCreateDialog implements OnInit {
    * wiped the form right after each p-select selection.
    */
   onOpen(): void {
-    this.form.reset();
+    this.form.reset({ topicId: this.presetId() });
   }
 
   ngOnInit(): void {

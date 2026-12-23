@@ -241,7 +241,7 @@
 
   li {
     display: grid;
-    grid-template-columns: 1.25rem minmax(11rem, 1fr) minmax(5rem, 2fr) auto 5.5rem;
+    grid-template-columns: 1.25rem minmax(11rem, 1fr) minmax(5rem, 2fr) auto 5.5rem auto;
     gap: 0.6rem;
     align-items: center;
     padding: 0.3rem 0.25rem;
@@ -256,15 +256,15 @@
     font-size: 0.95rem;
   }
 
-  li[data-status='met'] i {
+  li[data-status='met'] > i {
     color: var(--avk-req-met);
   }
 
-  li[data-status='short'] i {
+  li[data-status='short'] > i {
     color: var(--avk-req-short);
   }
 
-  li[data-status='open'] i {
+  li[data-status='open'] > i {
     color: var(--avk-req-open);
   }
 }
@@ -327,6 +327,22 @@
   font-size: 0.95rem;
   text-align: right;
   opacity: 0.75;
+}
+
+.avk-req-create {
+  white-space: nowrap;
+}
+
+/* Der Kommentar aus dem Admin, über die ganze Breite unter dem Bedarf. */
+.avk-req-comment {
+  grid-column: 2 / -1;
+  margin: 0;
+  padding-left: 0.6rem;
+  border-left: 2px solid var(--avk-req-track);
+  font-size: 0.95rem;
+  opacity: 0.8;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 // --- Ohne Bedarfsvorgabe ----------------------------------------------------
@@ -412,8 +428,13 @@
   }
 
   .avk-req-note {
-    grid-column: 2 / -1;
+    grid-column: 2;
     grid-row: 3;
     text-align: left;
+  }
+
+  .avk-req-create {
+    grid-column: 3;
+    grid-row: 3;
   }
 }

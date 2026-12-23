@@ -133,6 +133,24 @@
                         <strong>{{ row.actual }}</strong> / {{ row.target }}
                       </span>
                       <span class="avk-req-note">{{ row.note }}</span>
+                      @if (row.canCreate) {
+                        <button
+                          type="button"
+                          pButton
+                          outlined
+                          size="small"
+                          icon="pi pi-plus"
+                          label="Anlegen"
+                          class="avk-req-create"
+                          [disabled]="row.status === 'met'"
+                          (click)="create(row)"
+                          [attr.aria-label]="row.createHint"
+                          [attr.title]="row.createHint"
+                        ></button>
+                      }
+                      @if (row.comment) {
+                        <p class="avk-req-comment">{{ row.comment }}</p>
+                      }
                     </li>
                   }
                 </ul>
@@ -167,3 +185,17 @@
     </ul>
   }
 </p-card>
+
+@if (loaded()) {
+  <avk-tour-create-dialog
+    [presetId]="presetId()"
+    [youthOnTour]="createsYouth()"
+    [(visible)]="showTour"
+  />
+  <avk-instruction-create-dialog [presetId]="presetId()" [(visible)]="showInstruction" />
+  <avk-session-create-dialog
+    [events]="createsEvent()"
+    [presetId]="presetId()"
+    [(visible)]="showSession"
+  />
+}
