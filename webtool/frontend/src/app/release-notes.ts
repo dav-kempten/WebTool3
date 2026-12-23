@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.2.1',
+    changes: [
+      'Bedarf: Neben jedem Bedarf im Dashboard und unter „Jugend“ steht jetzt „Anlegen“. Der Knopf öffnet den Dialog für eine neue Tour oder einen neuen Kurs, die passende Art ist schon gewählt. Ist der Bedarf gedeckt, ist er ausgegraut. Ganzjährige Kurse und Events legen weiterhin nur die an, die das auch bisher durften.',
+      'Bedarf „Jugend on Tour“: Was du dort über „Anlegen“ erstellst, ist gleich als „Jugend on Tour“ markiert und zählt mit.',
+      'Bedarf: Hat die Geschäftsstelle einen Kommentar hinterlegt, steht er direkt unter dem Bedarf.',
+      'Bedarf: Auch Events und Jugend Events können jetzt einen Bedarf haben und werden mitgezählt.',
+      'Das Dashboard zählt den Bedarf bei jedem Besuch neu. Was du gerade angelegt hast, ist beim Zurückkommen schon dabei.',
+      'Für die Geschäftsstelle: Im Admin haben die Bedarfe ein Feld „Kommentar“ – es ist für alle Angemeldeten sichtbar. Zur Auswahl stehen nur noch Kategorien, für die es einen Bedarf geben kann, sortiert nach Kursen, Touren (Winter, Sommer, ganzjährig) und Events.',
+    ],
+  },
+  {
     version: '3.2.0',
     changes: [
       'Neu: Fragebögen für Interessierte, zuerst für die neue Klettergruppe für Erwachsene. Die Seite braucht keine Anmeldung und ist nur über ihren Link erreichbar. Jede Antwort geht per E-Mail an die Gruppenleitung; wer abgeschickt hat, sieht den ersten Termin.',
