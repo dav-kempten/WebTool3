@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Copied to the Linux server with scp, must not get Windows line endings.
+deploy/watchdog/** text eol=lf
