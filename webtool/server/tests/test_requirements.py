@@ -473,3 +473,145 @@ def test_init_requirements_copies_the_previous_season(seeded, skitour):
     # Die Reihenfolge gehört zur Pflege und wandert mit, sonst steht die neue
     # Saison alphabetisch statt in der eingestellten Folge.
     assert (copied.minimum, copied.maximum, copied.order) == (30, 32, 3)
+
+
+# --- Events, erlaubte Kategorien und Kommentar ------------------------------
+
+def make_event_group(season, code):
+    from server.models import Collective, Section
+
+    category = Category.objects.create(code=code, name=f'Gruppe {code}', order=60, collective=True)
+    category.seasons.add(season)
+    collective = Collective.objects.create(
+        category=category, section=Section.objects.first(), title=code, name=code,
+    )
+    collective.seasons.add(season)
+    return collective
+
+
+def post_event(api, collective, start):
+    from server.models import Session
+
+    response = api.post('/api/frontend/sessions/', {
+        'collectiveId': collective.pk, 'session': {'startDate': start},
+    }, format='json')
+    assert response.status_code == 201, response.content
+    return Session.objects.get(pk=response.json()['id'])
+
+
+def test_events_count_the_dates_of_evt_and_jev_only(api, seeded):
+    evt, jev, other = (make_event_group(seeded, code) for code in ('EVT', 'JEV', 'GRE'))
+    requirement(seeded, evt.category, Requirement.EVENT, 3)
+    post_event(api, evt, day(THIS, '05-01'))
+    post_event(api, evt, day(LAST, '05-01'))  # voriges Programmjahr
+    canceled = post_event(api, evt, day(THIS, '05-02'))
+    canceled.state = state('Ausgefallen')
+    canceled.save()
+    post_event(api, jev, day(THIS, '05-03'))
+    post_event(api, other, day(THIS, '05-04'))
+
+    events = group(Requirement.overview(seeded), Requirement.EVENT)
+    assert events['label'] == 'Events'
+    assert [(row['code'], row['actual']) for row in events['entries']] == [('EVT', 1)]
+    assert [(row['code'], row['actual']) for row in events['unplanned']] == [('JEV', 1)]
+
+
+def test_the_category_has_to_fit_the_kind(seeded, skitour, course_topic):
+    from django.core.exceptions import ValidationError
+
+    event = make_event_group(seeded, 'EVT').category
+    other = make_event_group(seeded, 'GRE').category
+    fitting = {
+        Requirement.TOUR: skitour, Requirement.YOUTH: skitour,
+        Requirement.INSTRUCTION: course_topic.category, Requirement.EVENT: event,
+    }
+    for kind, right in fitting.items():
+        for category in (skitour, course_topic.category, event, other):
+            target = Requirement(season=seeded, kind=kind, category=category, minimum=1)
+            if category == right:
+                target.full_clean()
+            else:
+                with pytest.raises(ValidationError):
+                    target.full_clean()
+
+
+def test_init_requirements_adds_the_events(seeded):
+    from django.core.management import call_command
+
+    make_event_group(seeded, 'EVT')
+    make_event_group(seeded, 'GRE')
+    call_command('init_requirements', '--season', seeded.name)
+
+    events = Requirement.objects.filter(season=seeded, kind=Requirement.EVENT)
+    assert [row.category.code for row in events] == ['EVT']
+
+
+@pytest.fixture
+def admin_client(api):
+    from django.contrib.auth import get_user_model
+    from django.test import Client
+
+    client = Client(HTTP_HOST='localhost')
+    client.force_login(get_user_model().objects.get(username='admin'))
+    return client
+
+
+def test_admin_offers_only_fitting_categories(admin_client, seeded, skitour, course_topic):
+    event = make_event_group(seeded, 'EVT').category
+    other = make_event_group(seeded, 'GRE').category
+    retired = Category.objects.get(code='SST')
+    retired.deprecated = True
+    retired.save()
+
+    def offered(url):
+        response = admin_client.get(url)
+        assert response.status_code == 200
+        choices = response.context['adminform'].form.fields['category'].choices
+        return {label: [pk for pk, _ in rows] for label, rows in choices if label and isinstance(rows, list)}
+
+    groups = offered('/admin/server/requirement/add/')
+    assert groups['Kurse – Ganzjährig'] == [course_topic.category.pk]
+    assert groups['Events'] == [event.pk]
+    assert skitour.pk in groups['Touren und Jugend on Tour – Winter']
+    assert Category.objects.get(code='BGT').pk in groups['Touren und Jugend on Tour – Sommer']
+    assert 'Touren und Jugend on Tour – Ganzjährig' not in groups  # leere Gruppen fallen weg
+    everything = [pk for rows in groups.values() for pk in rows]
+    assert len(everything) == len(set(everything))
+    assert retired.pk not in everything and other.pk not in everything
+
+    # Ein alter Bedarf behält seine abgelöste Kategorie zur Auswahl.
+    old = requirement(seeded, retired, Requirement.TOUR, 1)
+    groups = offered(f'/admin/server/requirement/{old.pk}/change/')
+    assert retired.pk in groups['Touren und Jugend on Tour – Winter']
+
+
+def test_admin_saves_the_comment(admin_client, seeded, skitour):
+    data = {
+        'season': seeded.pk, 'kind': Requirement.TOUR, 'category': skitour.pk,
+        'minimum': 3, 'maximum': '', 'order': 0, 'comment': 'Notiz für die Planung',
+    }
+    response = admin_client.post('/admin/server/requirement/add/', data)
+    assert response.status_code == 302, response.context['errors']
+    assert Requirement.objects.get(category=skitour).comment == 'Notiz für die Planung'
+    assert 'Notiz für die Planung' in admin_client.get('/admin/server/requirement/').content.decode()
+
+
+def test_admin_rejects_a_wrong_pair_in_form_and_list(admin_client, seeded, skitour):
+    data = {
+        'season': seeded.pk, 'kind': Requirement.INSTRUCTION, 'category': skitour.pk,
+        'minimum': 3, 'maximum': '', 'order': 0, 'comment': '',
+    }
+    response = admin_client.post('/admin/server/requirement/add/', data)
+    assert response.status_code == 200
+    assert 'passt nicht zur Art' in response.content.decode()
+
+    # In der Liste gibt es das Feld Kategorie nicht -- Fehlermeldung statt Absturz.
+    wrong = requirement(seeded, skitour, Requirement.INSTRUCTION, 1)
+    response = admin_client.post('/admin/server/requirement/', {
+        'form-TOTAL_FORMS': 1, 'form-INITIAL_FORMS': 1, '_save': 'Sichern',
+        'form-0-id': wrong.pk, 'form-0-minimum': 2, 'form-0-maximum': '', 'form-0-order': 0,
+    })
+    assert response.status_code == 200
+    assert 'passt nicht zur Art' in str(response.context['cl'].formset.errors)
+    wrong.refresh_from_db()
+    assert wrong.minimum == 1

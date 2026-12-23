@@ -1,5 +1,8 @@
+from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import User
+from django.db.models import Q
+from django.utils.text import Truncator
 from server.models.collective import Collective, Session, Role
 from server.models.qualification import Qualification, QualificationGroup
 from server.models.instruction import Instruction, Topic
@@ -41,28 +44,78 @@ class CollectiveAdmin(admin.ModelAdmin):
     list_filter = ('youth',)
 
 
+class RequirementForm(forms.ModelForm):
+    """Bietet nur Kategorien an, für die es einen Bedarf geben kann, nach Art gruppiert.
+
+    Kurse und Touren sind dazu nach Jahreszeit geteilt, wie in der Bedarfsanzeige;
+    Events haben keine.
+
+    Ob Art und Kategorie zusammenpassen, prüft `Requirement.clean`.
+    """
+    GROUPS = (
+        ('Kurse', Requirement.INSTRUCTION),
+        ('Touren und Jugend on Tour', Requirement.TOUR),
+        ('Events', Requirement.EVENT),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        field = self.fields.get('category')
+        if field is None:  # ohne Änderungsrecht zeigt der Admin das Feld nur an
+            return
+        # Abgelöste Kategorien und Kursinhalte fallen weg -- außer der schon
+        # gewählten, sonst ließe sich ein alter Bedarf nicht mehr sichern.
+        active = Q(deprecated=False) & (Q(category_topic__isnull=True) | Q(category_topic__deprecated=False))
+        selectable = active | Q(pk=self.instance.category_id)
+        allowed = Q()
+        choices = [('', field.empty_label)]
+        for label, kind in self.GROUPS:
+            fits = Requirement.category_filter(kind)
+            allowed |= fits
+            categories = list(Category.objects.filter(fits & selectable).order_by('name'))
+            if kind == Requirement.EVENT:
+                parts = [(label, categories)]
+            else:
+                parts = [
+                    ('{} – {}'.format(label, part_label),
+                     [category for category in categories if Requirement.part_of(category) == part])
+                    for part, part_label in Requirement.PART_CHOICES
+                ]
+            choices += [
+                (name, [(category.pk, str(category)) for category in rows])
+                for name, rows in parts if rows
+            ]
+        field.queryset = Category.objects.filter(allowed & selectable)
+        field.choices = choices
+
+
 class RequirementAdmin(admin.ModelAdmin):
-    """Bedarf je Kurs- und Tourenart -- Quelle der Bedarfsanzeige im Dashboard.
+    """Bedarf je Kurs-, Touren- und Eventart -- Quelle der Bedarfsanzeige im Dashboard.
 
     Die Zahlen stehen direkt in der Liste, damit eine ganze Saison in einem
     Durchgang gepflegt werden kann.
     """
-    list_display = ('bedarf', 'season', 'kind', 'jahreszeit', 'minimum', 'maximum', 'order', 'deprecated')
+    form = RequirementForm
+    list_display = ('bedarf', 'season', 'kind', 'jahreszeit', 'minimum', 'maximum', 'order', 'deprecated', 'notiz')
     list_display_links = ('bedarf',)
     list_editable = ('minimum', 'maximum', 'order', 'deprecated')
     # Nach Jahreszeit filtert man über die Kategorie -- dort steht sie.
     list_filter = ('season', 'kind', 'category__winter', 'category__summer', 'deprecated')
-    search_fields = ('category__code', 'category__name', 'category__category_topic__title')
+    search_fields = ('category__code', 'category__name', 'category__category_topic__title', 'comment')
     list_select_related = ('season', 'category', 'category__category_topic')
-    fields = ('season', 'kind', 'category', 'minimum', 'maximum', 'order', 'deprecated')
+    fields = ('season', 'kind', 'category', 'minimum', 'maximum', 'order', 'comment', 'deprecated')
 
-    @admin.display(description='Kurs-/Tourenart', ordering='category__name')
+    @admin.display(description='Kurs-/Touren-/Eventart', ordering='category__name')
     def bedarf(self, obj):
         return obj.label
 
     @admin.display(description='Jahreszeit', ordering='category__winter')
     def jahreszeit(self, obj):
         return dict(Requirement.PART_CHOICES)[obj.part]
+
+    @admin.display(description='Kommentar', ordering='comment')
+    def notiz(self, obj):
+        return Truncator(obj.comment).chars(60)
 
 # Register your models here.
 

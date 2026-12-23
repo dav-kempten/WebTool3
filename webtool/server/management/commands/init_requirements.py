@@ -8,7 +8,7 @@ from server.models import Category, Requirement, Season, Topic
 class Command(BaseCommand):
 
     help = (
-        'Lege für eine Saison je Tourenkategorie und je Kursinhalt eine Bedarfszeile '
+        'Lege für eine Saison je Tourenkategorie, Kursinhalt und Eventart eine Bedarfszeile '
         'an, zunächst mit Bedarf 0. Die Zahlen werden danach im Django-Admin unter '
         '"Bedarfe" gepflegt. Vorhandene Zeilen bleiben unberührt, der Befehl darf '
         'beliebig oft laufen.'
@@ -76,7 +76,7 @@ class Command(BaseCommand):
 
     @staticmethod
     def targets(season):
-        """Jede Tourenkategorie und jeder Kursinhalt der Saison, als (kind, category)."""
+        """Jede Tourenkategorie, jeder Kursinhalt und jede Eventart der Saison, als (kind, category)."""
         tours = Category.objects.filter(seasons=season, tour=True, deprecated=False)
         for category in tours:
             yield Requirement.TOUR, category
@@ -88,6 +88,12 @@ class Command(BaseCommand):
         )
         for topic in topics:
             yield Requirement.INSTRUCTION, topic.category
+
+        events = Category.objects.filter(
+            Requirement.category_filter(Requirement.EVENT), seasons=season, deprecated=False,
+        )
+        for category in events:
+            yield Requirement.EVENT, category
 
     @staticmethod
     def previous_values(source):

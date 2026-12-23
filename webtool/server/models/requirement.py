@@ -22,7 +22,10 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
 
     Touren hängen an ihrer Kategorie (Skitour, Schneeschuhtour …), Kurse an der
     Kategorie ihres Kursinhalts -- ein Topic hat seine Kategorie als
-    Primärschlüssel. Eine Kategorie plus `kind` bildet darum beide Seiten ab.
+    Primärschlüssel. Events sind die Termine der Gruppen in `EVENT_CODES`, auch
+    eine Gruppe hat ihre Kategorie als Primärschlüssel. Eine Kategorie plus
+    `kind` bildet darum alle Seiten ab; welche Kategorien zu welcher Art passen,
+    steht in `category_filter`.
 
     Der Bedarf darf eine Spanne sein ("Grundkurs LVS: 10-12"); dann steht die
     Untergrenze in `minimum` und die Obergrenze in `maximum`.
@@ -30,24 +33,30 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
 
     TOUR = 'tour'
     INSTRUCTION = 'instruction'
+    EVENT = 'event'
     # Touren "Jugend on Tour": gezählt nach Tourenkategorie, aber nur Touren
     # mit gesetzter Markierung. Eigene Anzeige im Abschnitt Jugend.
     YOUTH = 'youth'
     KIND_CHOICES = (
         (INSTRUCTION, 'Kurs'),
         (TOUR, 'Tour'),
+        (EVENT, 'Event'),
         (YOUTH, 'Jugend on Tour'),
     )
-    KIND_LABELS = {INSTRUCTION: 'Kurse', TOUR: 'Touren', YOUTH: 'Jugend on Tour'}
+    KIND_LABELS = {INSTRUCTION: 'Kurse', TOUR: 'Touren', EVENT: 'Events', YOUTH: 'Jugend on Tour'}
+
+    # Die Gruppen, deren Termine als Events zählen: Event und Jugend Event.
+    # Termine anderer Gruppen haben keinen Bedarf.
+    EVENT_CODES = ('EVT', 'JEV')
 
     # Welche Arten eine Anzeige führt: das Dashboard alle -- "Jugend on Tour"
     # zählt dort zusätzlich, die Touren bleiben auch unter Touren --, der
     # Abschnitt Jugend vorerst nur "Jugend on Tour".
     SCOPES = {
-        'all': (INSTRUCTION, TOUR, YOUTH),
+        'all': (INSTRUCTION, TOUR, EVENT, YOUTH),
         'youth': (YOUTH,),
         # Das Dashboard, solange der Schalter "Jugend" aus ist (server/features.py).
-        'classic': (INSTRUCTION, TOUR),
+        'classic': (INSTRUCTION, TOUR, EVENT),
     }
 
     # Winter- und Sommerprogramm werden getrennt geplant und auch getrennt
@@ -82,7 +91,7 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
         db_index=True,
         choices=KIND_CHOICES,
         default=TOUR,
-        help_text="Zählt der Bedarf Kurse oder Touren?",
+        help_text="Zählt der Bedarf Kurse, Touren oder Events?",
     )
 
     # noinspection PyUnresolvedReferences
@@ -92,7 +101,8 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
         verbose_name='Kategorie',
         related_name='requirement_list',
         on_delete=models.PROTECT,
-        help_text="Bei Kursen die Kategorie des Kursinhalts, bei Touren die Tourenkategorie",
+        help_text="Bei Kursen die Kategorie des Kursinhalts, bei Touren die Tourenkategorie, "
+                  "bei Events Event (EVT) oder Jugend Event (JEV)",
     )
 
     minimum = models.PositiveSmallIntegerField(
@@ -108,6 +118,12 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
     )
 
     order = fields.OrderField(help_text="Reihenfolge in der Bedarfsanzeige")
+
+    comment = models.TextField(
+        'Kommentar',
+        blank=True, default='',
+        help_text="Interne Notiz zu diesem Bedarf, nur hier im Admin sichtbar",
+    )
 
     def natural_key(self):
         return self.season.name, self.kind, self.category.code
@@ -163,7 +179,22 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
         """Die Obergrenze -- ohne Spanne ist sie der Bedarf selbst."""
         return self.maximum if self.maximum is not None else self.minimum
 
+    @classmethod
+    def category_filter(cls, kind):
+        """Die Kategorien, für die es einen Bedarf der Art `kind` geben kann, als Q."""
+        if kind == cls.INSTRUCTION:
+            return models.Q(category_topic__isnull=False)
+        if kind == cls.EVENT:
+            return models.Q(collective=True, code__in=cls.EVENT_CODES)
+        return models.Q(tour=True)
+
     def clean(self):
+        if self.category_id:
+            Category = apps.get_model('server', 'Category')
+            if not Category.objects.filter(self.category_filter(self.kind), pk=self.category_id).exists():
+                # Ohne Feldnamen: die Admin-Liste prüft mit, führt das Feld aber nicht.
+                raise ValidationError('Die Kategorie {} passt nicht zur Art „{}“.'.format(
+                    self.category, self.get_kind_display()))
         if self.maximum is not None and self.maximum < self.minimum:
             raise ValidationError({'maximum': 'Die Obergrenze darf nicht kleiner als der Bedarf sein.'})
 
@@ -250,6 +281,22 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
             )
             return {row['tour__reference__category']: row['total'] for row in rows}
 
+        if kind == cls.EVENT:
+            model = apps.get_model('server', 'Session')
+            rows = (
+                model.objects
+                .filter(
+                    collective__category__code__in=cls.EVENT_CODES,
+                    session__start_date__gte=start, session__start_date__lt=end,
+                    deprecated=False, session__internal=False,
+                )
+                .exclude(state__canceled=True)
+                .values('collective')
+                .annotate(total=Count('pk'))
+            )
+            # Wie beim Topic: collective_id == category_id.
+            return {row['collective']: row['total'] for row in rows}
+
         model = apps.get_model('server', 'Instruction')
         rows = (
             model.objects
@@ -269,8 +316,8 @@ class Requirement(SeasonMixin, TimeMixin, models.Model):
         """Bedarf und Ist-Stand der Saison, nach Jahreszeit und Art gegliedert.
 
         Die Antwort führt je Abschnitt (Winter, Sommer, ganzjährig) eine Gruppe
-        je Art des Bereichs `scope` (siehe `SCOPES`): fürs Dashboard Kurse, Touren
-        und "Jugend on Tour", für die Jugend nur Letzteres. `entries` führt jede Art mit hinterlegtem
+        je Art des Bereichs `scope` (siehe `SCOPES`): fürs Dashboard Kurse, Touren,
+        Events und "Jugend on Tour", für die Jugend nur Letzteres. `entries` führt jede Art mit hinterlegtem
         Bedarf, `unplanned` jede Art ohne Vorgabe, in der trotzdem etwas
         eingestellt ist -- so fällt auf, was neben der Planung läuft, ohne die
         Summen zu verfälschen. Der Bedarfsstand rechnet allein über `entries`.
