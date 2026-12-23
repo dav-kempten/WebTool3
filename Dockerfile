@@ -31,4 +31,6 @@ COPY pyproject.toml uv.lock ./
 RUN uv export --frozen --no-hashes --no-emit-project --group dev -o /tmp/requirements.txt \
     && uv pip install -r /tmp/requirements.txt
 
-COPY . ./
+# No COPY of the source: docker-compose.yml mounts it at /WebTool3. Copying it
+# gave every code change a new image, and "up --build" then replaced the
+# container each time.
